@@ -1,6 +1,6 @@
-const CACHE_VERSION = 'statvault-v5';
-const STATIC_CACHE = 'statvault-static-v4';
-const DATA_CACHE = 'statvault-data-v4';
+const CACHE_VERSION = 'statvault-v7';
+const STATIC_CACHE = 'statvault-static-v6';
+const DATA_CACHE = 'statvault-data-v6';
 
 // App shell — always cached for offline use
 const APP_SHELL = [

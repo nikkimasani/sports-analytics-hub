@@ -315,9 +315,7 @@
                     </select>
                     <input type="text" class="form-input" style="width:240px;" placeholder="Search player..." id="playerSearch" oninput="filterPlayers()">
                     <select class="form-select" style="width:140px;" id="playerSeasonFilter" onchange="filterPlayers()">
-                        <option value="2025-26">2025-26</option>
-                        <option value="2024-25">2024-25</option>
-                        <option value="2023-24">2023-24</option>
+                        <option value="current">Current season</option>
                     </select>
                     <button class="btn btn-primary btn-sm" id="btnLoadRosters" onclick="loadFullRosters()" title="Fetch full rosters from ESPN (cached after first load)">⚡ Load Full Rosters</button>
                     <span id="rosterStatus" style="font-size:0.72rem;color:var(--text-muted);align-self:center;"></span>
@@ -337,7 +335,7 @@
             <!-- ============ TEAM STATS VIEW ============ -->
             <div class="view" id="view-teams">
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Team Statistics</h2>
-                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">League-wide team comparisons and breakdowns</p>
+                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">League-wide team records and scoring — <span id="teamStatsSource">Live records from ESPN</span></p>
                 <div class="card">
                     <div style="overflow-x:auto;">
                         <table class="data-table" id="teamTable">
@@ -1226,6 +1224,14 @@ function setSport(sport) {
     });
     refreshScoreTicker();
     initView(State.currentView);
+    updateLiveStatsStatus();
+    setSeasonOption();
+    if (!LIVE_STATUS[sport]) enrichESPNStats(sport, PLAYERS[sport] || []).catch(() => {});
+}
+
+function setSeasonOption() {
+    const sel = document.getElementById('playerSeasonFilter');
+    if (sel) sel.innerHTML = `<option value="current">${seasonLabel(State.currentSport, currentSeasonYearClient(State.currentSport))} season</option>`;
 }
 
 /* ============================================================
@@ -1706,17 +1712,6 @@ function filterPlayers() {
     if (pos !== 'all') allPlayers = allPlayers.filter(p => p.pos === pos);
     if (search) allPlayers = allPlayers.filter(p => p.name.toLowerCase().includes(search) || p.team.toLowerCase().includes(search));
 
-    // Season scaling — simulate historical performance variance
-    const seasonScale = { '2025-26': 1.0, '2024-25': 0.95, '2023-24': 0.88 };
-    const scale = seasonScale[season] || 1.0;
-    if (scale !== 1.0) {
-        allPlayers = allPlayers.map(p => {
-            const scaled = { ...p };
-            if (scaled.fantasyPts) scaled.fantasyPts = +(scaled.fantasyPts * (scale + (Math.random() * 0.1 - 0.05))).toFixed(1);
-            return scaled;
-        });
-    }
-
     // Sort
     allPlayers.sort((a, b) => {
         let va = a[playerSortCol], vb = b[playerSortCol];
@@ -1774,33 +1769,73 @@ function filterPlayers() {
 /* ============================================================
    TEAM STATS
    ============================================================ */
-function renderTeamStats() {
+async function renderTeamStats() {
     const sport = State.currentSport;
-    const players = PLAYERS[sport] || [];
-    const teams = {};
+    const head = document.getElementById('teamTableHead');
+    const body = document.getElementById('teamTableBody');
+    const note = document.getElementById('teamStatsSource');
+    const sportMap = { nba: {sport:'basketball',league:'nba'}, nfl: {sport:'football',league:'nfl'}, mlb: {sport:'baseball',league:'mlb'}, ncaa: {sport:'football',league:'college-football'} };
+    const m = sportMap[sport];
+    const forLabel = sport === 'mlb' ? 'RS' : 'PF';
+    const agLabel = sport === 'mlb' ? 'RA' : 'PA';
 
-    players.forEach(p => {
-        if (!teams[p.team]) teams[p.team] = { name: p.team, players: [], totalFpts: 0 };
-        teams[p.team].players.push(p);
-        teams[p.team].totalFpts += (p.fantasyPts || 0);
-    });
+    head.innerHTML = `<th>#</th><th>Team</th><th>W</th><th>L</th>${sport === 'nfl' ? '<th>T</th>' : ''}<th>Pct</th><th>${forLabel}</th><th>${agLabel}</th><th>Diff</th><th>Streak</th>`;
+    body.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:24px;color:var(--text-muted);">Loading live team data from ESPN…</td></tr>';
+    if (note) note.textContent = 'Live records from ESPN';
 
-    const teamList = Object.values(teams).sort((a, b) => b.totalFpts - a.totalFpts);
+    try {
+        if (!m) throw new Error('Not available for this sport');
+        const data = await cachedFetch(`/api/espn?sport=${m.sport}&league=${m.league}&endpoint=standings`, `standings_${sport}`, 'standings');
+        if (State.currentSport !== sport) return; // user switched sports mid-load
 
-    document.getElementById('teamTableHead').innerHTML = '<th>#</th><th>Team</th><th>Players</th><th>Avg FPTS</th><th>Total FPTS</th><th>Top Player</th>';
-    document.getElementById('teamTableBody').innerHTML = teamList.map((t, i) => {
-        const top = t.players.sort((a, b) => (b.fantasyPts || 0) - (a.fantasyPts || 0))[0];
-        return `
-            <tr>
+        // Walk every level (league → conference → division) and dedupe by team
+        const teams = new Map();
+        const walk = node => {
+            for (const entry of (node.standings?.entries || [])) {
+                const t = entry.team || {};
+                const key = t.id || t.abbreviation;
+                if (!key || teams.has(key)) continue;
+                const st = {};
+                (entry.stats || []).forEach(x => { st[x.name] = { v: parseFloat(x.value), d: x.displayValue ?? x.value }; });
+                const num = k => (st[k] && !isNaN(st[k].v)) ? st[k].v : null;
+                const pf = num('pointsFor'), pa = num('pointsAgainst');
+                const diff = num('differential') ?? num('pointDifferential') ?? (pf != null && pa != null ? pf - pa : null);
+                const w = num('wins') ?? 0, l = num('losses') ?? 0, ti = num('ties') ?? 0;
+                teams.set(key, {
+                    abbr: t.abbreviation || '', name: t.displayName || t.name || t.abbreviation || '—',
+                    logo: t.logos?.[0]?.href || '', w, l, t: ti,
+                    pct: num('winPercent') ?? ((w + l + ti) ? (w + ti / 2) / (w + l + ti) : 0),
+                    pf: sport === 'nba' ? (num('avgPointsFor') ?? pf) : pf,
+                    pa: sport === 'nba' ? (num('avgPointsAgainst') ?? pa) : pa,
+                    diff, streak: st.streak?.d || '',
+                });
+            }
+            (node.children || []).forEach(walk);
+        };
+        walk(data);
+        const list = [...teams.values()].sort((a, b) => b.pct - a.pct || (b.diff ?? 0) - (a.diff ?? 0) || b.w - a.w);
+        if (!list.length) throw new Error('ESPN returned no team records');
+
+        const fmt = v => v == null ? '—' : (Number.isInteger(v) ? v : v.toFixed(1));
+        body.innerHTML = list.map((t, i) => {
+            const d = t.diff;
+            const dColor = d == null ? '' : d > 0 ? 'color:var(--success);' : d < 0 ? 'color:var(--danger, #e5484d);' : '';
+            return `<tr>
                 <td class="rank">${i + 1}</td>
-                <td style="font-family:var(--font-sans);font-weight:700;">${t.name}</td>
-                <td>${t.players.length}</td>
-                <td>${(t.totalFpts / t.players.length).toFixed(1)}</td>
-                <td style="font-weight:700;">${t.totalFpts.toFixed(1)}</td>
-                <td>${top ? `<div style="display:flex;align-items:center;gap:6px;">${playerAvatarHtml(top, 24)}${top.name}</div>` : '—'}</td>
-            </tr>
-        `;
-    }).join('');
+                <td style="font-family:var(--font-sans);font-weight:700;white-space:nowrap;"><div style="display:flex;align-items:center;gap:8px;">${t.logo ? `<img src="${t.logo}" alt="" width="22" height="22" loading="lazy" style="object-fit:contain;">` : ''}${t.abbr || t.name}</div></td>
+                <td>${t.w}</td><td>${t.l}</td>${sport === 'nfl' ? `<td>${t.t}</td>` : ''}
+                <td>${t.pct.toFixed(3).replace(/^0/, '')}</td>
+                <td>${fmt(t.pf)}</td><td>${fmt(t.pa)}</td>
+                <td style="font-weight:700;${dColor}">${d == null ? '—' : (d > 0 ? '+' : '') + fmt(d)}</td>
+                <td>${t.streak || '—'}</td>
+            </tr>`;
+        }).join('');
+        if (note) note.textContent = `Live records from ESPN · updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    } catch (e) {
+        if (State.currentSport !== sport) return;
+        body.innerHTML = `<tr><td colspan="10" style="text-align:center;padding:24px;color:var(--text-muted);">Couldn't load live team data (${e.message}). <a href="#" onclick="renderTeamStats();return false;" style="color:var(--accent);">Try again</a></td></tr>`;
+        if (note) note.textContent = 'Live data unavailable';
+    }
 }
 
 /* ============================================================
@@ -3239,12 +3274,15 @@ function startMockDraft() {
 /* ============================================================
    LIVE SCORES (simulated)
    ============================================================ */
-async function fetchESPNScoreboard(sport) {
+let SCOREBOARD_ERROR = null;
+async function fetchESPNScoreboard(sport, dates) {
     const sportMap = { nba: {sport:'basketball',league:'nba'}, nfl: {sport:'football',league:'nfl'}, mlb: {sport:'baseball',league:'mlb'}, ncaa: {sport:'football',league:'college-football'} };
     const m = sportMap[sport];
     if (!m) return [];
     try {
-        const data = await cachedFetch(`/api/espn?sport=${m.sport}&league=${m.league}&endpoint=scoreboard`, `scoreboard_${sport}`, 'scoreboard');
+        const q = dates ? `&dates=${dates}` : '';
+        const data = await cachedFetch(`/api/espn?sport=${m.sport}&league=${m.league}&endpoint=scoreboard${q}`, `scoreboard_${sport}${dates ? '_' + dates : ''}`, 'scoreboard');
+        SCOREBOARD_ERROR = null;
         return (data.events || []).map(e => {
             const comp = e.competitions?.[0];
             const home = comp?.competitors?.find(c => c.homeAway === 'home');
@@ -3267,10 +3305,13 @@ async function fetchESPNScoreboard(sport) {
                 awayLogo: away?.team?.logo || '',
                 venue: venue ? `${venue.fullName || ''}${venue.address?.city ? ', ' + venue.address.city : ''}` : '',
                 broadcast: broadcasts.length ? broadcasts.join(', ') : '',
+                date: e.date || '',
             };
         });
-    } catch(e) { return []; }
+    } catch(e) { SCOREBOARD_ERROR = e.message || 'unreachable'; return []; }
 }
+
+function ymd(d) { return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; }
 
 let liveSportFilter = 'all';
 function setLiveSport(filter) {
@@ -3523,14 +3564,21 @@ async function renderStandings() {
     }
 }
 
-function updateScoreTicker(games, sport = State.currentSport) {
+function updateScoreTicker(games, sport = State.currentSport, opts = {}) {
     const ticker = document.getElementById('scoreTicker');
     if (!ticker) return;
     const sportLabel = (sport || '').toUpperCase();
+    if (!games.length && opts.error) {
+        const msg = `<span><b>${sportLabel}</b> &middot; Can’t reach live scores right now (${svEsc(opts.error)}) &middot; Retrying every minute</span>`;
+        ticker.innerHTML = msg + msg;
+        return;
+    }
+    const kickoff = g => g.date ? new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
     const summaries = games.length ? games.map(g => {
+        if (g.status === 'scheduled') return `<span>${sportLabel} &middot; ${g.away} @ ${g.home} &middot; <b>${opts.upcoming ? 'UP NEXT' : 'TODAY'}</b> ${kickoff(g)}</span>`;
         const state = g.status === 'live' ? `<b>LIVE</b> ${g.quarter || ''} ${g.time || ''}` : g.status === 'final' ? '<b>FINAL</b>' : (g.time || 'UP NEXT');
         return `<span>${sportLabel} &middot; ${g.away} <b>${g.awayScore}</b> @ ${g.home} <b>${g.homeScore}</b> &middot; ${state}</span>`;
-    }).join('') : `<span><b>${sportLabel}</b> &middot; No live scores available right now &middot; Check back on game day</span>`;
+    }).join('') : `<span><b>${sportLabel}</b> &middot; No games scheduled in the next 7 days</span>`;
     ticker.innerHTML = summaries + summaries;
     // Dynamic speed: ~80px/s — longer content scrolls slower
     const charCount = ticker.textContent.length / 2;
@@ -3539,8 +3587,22 @@ function updateScoreTicker(games, sport = State.currentSport) {
 }
 
 async function refreshScoreTicker() {
-    const games = await fetchESPNScoreboard(State.currentSport);
-    updateScoreTicker(games, State.currentSport);
+    const sport = State.currentSport;
+    let games = await fetchESPNScoreboard(sport);
+    let upcoming = false;
+    if (!games.length && !SCOREBOARD_ERROR) {
+        // Nothing today — show the next scheduled games this week instead of an empty ticker
+        const a = new Date(), b = new Date(); b.setDate(b.getDate() + 7);
+        const week = await fetchESPNScoreboard(sport, `${ymd(a)}-${ymd(b)}`);
+        const next = week.filter(g => g.status !== 'final').sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+        if (next.length) {
+            const day = (next[0].date || '').slice(0, 10);
+            games = next.filter(g => (g.date || '').slice(0, 10) === day);
+            upcoming = true;
+        }
+    }
+    if (State.currentSport !== sport) return;
+    updateScoreTicker(games, sport, { upcoming, error: SCOREBOARD_ERROR });
 }
 
 let liveRefreshTimer = null;
@@ -4896,7 +4958,8 @@ const ESPN_CACHE = {};
 const ESPN_HEADSHOTS = {};
 
 // Smart localStorage API cache with TTLs
-const API_CACHE_PREFIX = 'sv_api_';
+const API_CACHE_PREFIX = 'sv_api_v2_'; // bumped: v1 could hold cached ESPN error responses
+try { Object.keys(localStorage).filter(k => k.startsWith('sv_api_') && !k.startsWith(API_CACHE_PREFIX)).forEach(k => localStorage.removeItem(k)); } catch {}
 const API_CACHE_TTLS = { allteams: 86400000, athletes: 3600000, scoreboard: 300000, standings: 3600000, news: 600000, 'athlete-stats': 7200000, 'athlete-gamelog': 7200000 };
 
 function getApiCache(key) {
@@ -4932,8 +4995,12 @@ function cleanApiCache() {
 async function cachedFetch(url, cacheKey, endpoint) {
     const cached = getApiCache(cacheKey);
     if (cached) return cached;
-    const res = await fetch(url);
-    const data = await res.json();
+    const res = await fetch(url, { cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data?.error) {
+        // Never cache failures — otherwise one ESPN hiccup blanks the app for hours
+        throw new Error(data?.detail || data?.error || `Request failed (${res.status})`);
+    }
     setApiCache(cacheKey, data, endpoint);
     return data;
 }
@@ -5046,8 +5113,8 @@ async function importESPNPlayers(sport, silent) {
                     if (existing) {
                         // Always update team from live ESPN data
                         existing.team = t.abbreviation || t.shortName || existing.team;
-                        if (!existing.headshot && hsUrl) existing.headshot = hsUrl;
-                        existing.espnId = existing.espnId || a.id;
+                        if (hsUrl) existing.headshot = hsUrl;          // live roster headshot beats the bundled guess
+                        if (a.id) existing.espnId = a.id;               // fixes wrong bundled ESPN ids
                         if (a.position?.abbreviation) existing.pos = a.position.abbreviation;
                     }
                     return;
@@ -5121,85 +5188,164 @@ async function loadFullRosters() {
     if (statusEl) statusEl.textContent = `${total} players cached`;
 
     // Auto-enrich stats from ESPN in background
-    for (const sport of sports) {
-        enrichESPNStats(sport, PLAYERS[sport] || []).catch(() => {});
+    const order = [State.currentSport, ...['nba', 'nfl', 'mlb', 'ncaa'].filter(x => x !== State.currentSport)];
+    for (const sport of order) {
+        await enrichESPNStats(sport, PLAYERS[sport] || [], { silent: sport !== State.currentSport }).catch(() => {});
     }
 }
 
-async function enrichESPNStats(sport, players) {
-    const sportMap = { nba: {sport:'basketball',league:'nba'}, nfl: {sport:'football',league:'nfl'}, mlb: {sport:'baseball',league:'mlb'} };
-    const m = sportMap[sport];
-    if (!m) return;
+/* ============================================================
+   LIVE SEASON STATS (ESPN) — replaces the bundled 2024 numbers
+   ============================================================ */
+const SV_SPORT_MAP = { nba: {sport:'basketball',league:'nba'}, nfl: {sport:'football',league:'nfl'}, mlb: {sport:'baseball',league:'mlb'}, ncaa: {sport:'football',league:'college-football'} };
+const LIVE_STATS_KEY = 'sv_live_stats_v1_';
+const LIVE_STATS_TTL = 6 * 60 * 60 * 1000; // 6h
+const LIVE_STATUS = {};
 
-    let enriched = 0;
-    const batchSize = 8;
-    const toEnrich = players.filter(p => p.espnId);
+function seasonLabel(sport, year) {
+    if (!year) return '';
+    return (sport === 'nba') ? `${year - 1}-${String(year).slice(-2)}` : String(year);
+}
+function currentSeasonYearClient(sport) {
+    const d = new Date(), y = d.getFullYear(), m = d.getMonth();
+    if (sport === 'nba') return m >= 9 ? y + 1 : y;
+    if (sport === 'nfl' || sport === 'ncaa') return m >= 7 ? y : y - 1;
+    return m >= 2 ? y : y - 1;
+}
 
-    for (let i = 0; i < toEnrich.length; i += batchSize) {
-        const batch = toEnrich.slice(i, i + batchSize);
-        await Promise.all(batch.map(async p => {
-            try {
-                const res = await fetch(`/api/espn?sport=${m.sport}&league=${m.league}&endpoint=athlete-stats&athleteId=${p.espnId}`);
-                const data = await res.json();
-                const stats = extractESPNStats(sport, data);
-                if (stats) {
-                    Object.assign(p, stats);
-                    enriched++;
-                }
-            } catch(e) { /* skip failed lookups */ }
-        }));
-    }
+function loadLiveStatsCache(sport) {
+    try {
+        const raw = JSON.parse(localStorage.getItem(LIVE_STATS_KEY + sport) || 'null');
+        if (raw && Date.now() - raw.ts < LIVE_STATS_TTL) return raw;
+    } catch {}
+    return { ts: Date.now(), athletes: {} };
+}
+function saveLiveStatsCache(sport, cache) {
+    try { localStorage.setItem(LIVE_STATS_KEY + sport, JSON.stringify(cache)); } catch {}
+}
 
-    if (enriched > 0) {
-        showToast(`Enriched ${enriched} players with ESPN stats`, 'success');
-        initView(State.currentView);
+function applyLiveStats(sport, player, entry) {
+    if (!entry || !entry.stats) return false;
+    const mapped = mapLiveStats(sport, player, entry.stats);
+    if (!mapped) return false;
+    Object.assign(player, mapped, { liveSeason: entry.season, liveCurrent: !!entry.current });
+    return true;
+}
+
+// Re-apply cached live stats instantly on load (no network)
+function applyCachedLiveStats() {
+    for (const sport of Object.keys(SV_SPORT_MAP)) {
+        const cache = loadLiveStatsCache(sport);
+        (PLAYERS[sport] || []).forEach(p => { if (p.espnId && cache.athletes[p.espnId]) applyLiveStats(sport, p, cache.athletes[p.espnId]); });
     }
 }
 
-function extractESPNStats(sport, data) {
-    if (!data) return null;
-    const cats = data.statistics;
-    if (!cats || !cats.length) return null;
+async function enrichESPNStats(sport, players, opts = {}) {
+    const m = SV_SPORT_MAP[sport];
+    if (!m) return 0;
+    const cache = loadLiveStatsCache(sport);
+    const list = (players || []).filter(p => p.espnId);
+    const need = opts.force ? list : list.filter(p => !(p.espnId in cache.athletes));
+    let enriched = 0, failedBatches = 0;
+    LIVE_STATUS[sport] = { state: 'loading', done: 0, total: list.length };
+    updateLiveStatsStatus();
 
-    // ESPN returns stat categories; extract the season totals/averages
-    const statMap = {};
-    for (const cat of cats) {
-        const names = cat.names || cat.labels || [];
-        const values = cat.stats || cat.values || [];
-        const displayNames = cat.displayNames || names;
-        names.forEach((n, idx) => { statMap[n.toLowerCase()] = parseFloat(values[idx]) || 0; });
-        displayNames.forEach((n, idx) => { statMap[n.toLowerCase()] = parseFloat(values[idx]) || 0; });
+    const batchSize = 12;
+    for (let i = 0; i < need.length; i += batchSize) {
+        const ids = [...new Set(need.slice(i, i + batchSize).map(p => String(p.espnId)))];
+        try {
+            const res = await fetch(`/api/espn?sport=${m.sport}&league=${m.league}&endpoint=athlete-season&ids=${ids.join(',')}`);
+            if (!res.ok) throw new Error(res.status);
+            const data = await res.json();
+            for (const id of ids) cache.athletes[id] = data.athletes?.[id] || null;
+        } catch { failedBatches++; }
+        LIVE_STATUS[sport].done = Math.min(list.length, i + batchSize + (list.length - need.length));
+        updateLiveStatsStatus();
     }
+    cache.ts = cache.ts || Date.now();
+    saveLiveStatsCache(sport, cache);
+
+    list.forEach(p => { if (applyLiveStats(sport, p, cache.athletes[p.espnId])) enriched++; });
+    LIVE_STATUS[sport] = { state: enriched ? 'live' : (failedBatches ? 'error' : 'none'), enriched, total: list.length,
+        season: Object.values(cache.athletes).find(a => a?.season)?.season, at: Date.now() };
+    updateLiveStatsStatus();
+    if (enriched && !opts.silent) initView(State.currentView);
+    return enriched;
+}
+
+function updateLiveStatsStatus() {
+    const el = document.getElementById('rosterStatus');
+    if (!el) return;
+    const sport = State.currentSport;
+    const st = LIVE_STATUS[sport];
+    if (!st) return;
+    if (st.state === 'loading') el.textContent = `Updating live ${sport.toUpperCase()} stats… ${st.done}/${st.total}`;
+    else if (st.state === 'live') el.innerHTML = `<span style="color:var(--success);">●</span> Live ESPN stats · ${seasonLabel(sport, st.season)} season · ${st.enriched}/${st.total} players`;
+    else if (st.state === 'error') el.textContent = 'Couldn’t reach ESPN — showing last saved stats';
+    else el.textContent = 'No live stats available yet for this season';
+}
+
+function mapLiveStats(sport, player, st) {
+    // case-insensitive, first-match getter
+    const lower = {}; for (const k in st) lower[k.toLowerCase()] = st[k];
+    const g = (...keys) => { for (const k of keys) { const v = lower[k.toLowerCase()]; if (v !== undefined && Number.isFinite(v)) return v; } return undefined; };
+    const r1 = v => v === undefined ? undefined : +v.toFixed(1);
+    const pct = v => v === undefined ? undefined : +(v <= 1 ? v * 100 : v).toFixed(1);
+    const out = {};
+    const set = (k, v) => { if (v !== undefined && Number.isFinite(v)) out[k] = v; };
 
     if (sport === 'nba') {
-        const ppg = statMap['pts'] || statMap['points'] || statMap['avgpoints'] || 0;
-        const rpg = statMap['reb'] || statMap['rebounds'] || statMap['avgrebound'] || 0;
-        const apg = statMap['ast'] || statMap['assists'] || statMap['avgassists'] || 0;
-        const fgPct = statMap['fg%'] || statMap['fieldgoalpct'] || 0;
-        const fpts = ppg + rpg * 1.2 + apg * 1.5;
-        if (ppg === 0 && rpg === 0) return null;
-        return { ppg: +ppg.toFixed(1), rpg: +rpg.toFixed(1), apg: +apg.toFixed(1), per: +(fgPct || 0).toFixed(3), fantasyPts: +fpts.toFixed(1), trend: fpts > 25 ? 'up' : fpts < 12 ? 'down' : 'stable' };
+        const gp = g('general.gamesPlayed', 'gamesPlayed');
+        const ppg = g('offensive.avgPoints', 'avgPoints'), rpg = g('general.avgRebounds', 'avgRebounds');
+        const apg = g('offensive.avgAssists', 'avgAssists'), spg = g('defensive.avgSteals', 'avgSteals');
+        const bpg = g('defensive.avgBlocks', 'avgBlocks'), tpg = g('offensive.avgTurnovers', 'avgTurnovers');
+        if (ppg === undefined && rpg === undefined) return null;
+        set('ppg', r1(ppg)); set('rpg', r1(rpg)); set('apg', r1(apg)); set('spg', r1(spg)); set('bpg', r1(bpg)); set('tpg', r1(tpg));
+        set('fg', pct(g('offensive.fieldGoalPct', 'fieldGoalPct'))); set('ft', pct(g('offensive.freeThrowPct', 'freeThrowPct')));
+        set('mpg', r1(g('general.avgMinutes', 'avgMinutes'))); set('per', r1(g('general.PER', 'PER')));
+        set('gp', gp);
+        out.fantasyPts = +((ppg || 0) + 1.2 * (rpg || 0) + 1.5 * (apg || 0) + 3 * (spg || 0) + 3 * (bpg || 0) - (tpg || 0)).toFixed(1);
+    } else if (sport === 'nfl' || sport === 'ncaa') {
+        const gp = g('general.gamesPlayed', 'gamesPlayed') || 0;
+        const passYds = g('passing.passingYards', 'passingYards'), passTd = g('passing.passingTouchdowns', 'passingTouchdowns');
+        const ints = g('passing.interceptions'), rushYds = g('rushing.rushingYards', 'rushingYards');
+        const rushTd = g('rushing.rushingTouchdowns', 'rushingTouchdowns'), rec = g('receiving.receptions', 'receptions');
+        const recYds = g('receiving.receivingYards', 'receivingYards'), recTd = g('receiving.receivingTouchdowns', 'receivingTouchdowns');
+        if ([passYds, rushYds, rec, recYds].every(v => v === undefined || v === 0) && !gp) return null;
+        set('passYds', passYds); set('passTd', passTd); set('ints', ints); set('rushYds', rushYds); set('rushTd', rushTd);
+        set('rec', rec); set('recYds', recYds); set('recTd', recTd);
+        set('targets', g('receiving.receivingTargets', 'receivingTargets'));
+        set('comp', pct(g('passing.completionPct', 'completionPct')));
+        set('qbr', r1(g('passing.QBRating', 'passing.quarterbackRating', 'QBRating')));
+        set('gp', gp);
+        const total = (passYds || 0) * 0.04 + (passTd || 0) * 4 - (ints || 0) * 2 + (rushYds || 0) * 0.1 + (rushTd || 0) * 6
+            + (rec || 0) + (recYds || 0) * 0.1 + (recTd || 0) * 6;
+        out.fantasyPts = gp ? +(total / gp).toFixed(1) : 0; // PPR points per game
+    } else if (sport === 'mlb') {
+        const isPitcher = /^(SP|RP|P|CP)$/.test(player.pos || '');
+        if (isPitcher) {
+            const ip = g('pitching.innings', 'innings'), so = g('pitching.strikeouts'), w = g('pitching.wins', 'wins');
+            if (ip === undefined && so === undefined) return null;
+            set('era', g('pitching.ERA', 'ERA')); set('whip', g('pitching.WHIP', 'WHIP')); set('wins', w); set('so', so);
+            set('ip', ip); set('bb', g('pitching.walks')); set('hr', g('pitching.homeRuns'));
+            set('avg', g('pitching.opponentAvg', 'opponentAvg')); set('war', r1(g('pitching.WARBR', 'WARBR')));
+            const sv = g('pitching.saves', 'saves') || 0, er = g('pitching.earnedRuns') || 0, h = g('pitching.hits') || 0;
+            out.fantasyPts = +(((ip || 0) * 3 + (so || 0) - er * 2 - h - (out.bb || 0) + (w || 0) * 5 + sv * 5) / 17).toFixed(1);
+        } else {
+            const avg = g('batting.avg', 'avg'), hr = g('batting.homeRuns'), rbi = g('batting.RBIs', 'RBIs');
+            if (avg === undefined && hr === undefined) return null;
+            set('avg', avg !== undefined ? +avg.toFixed(3) : undefined); set('hr', hr); set('rbi', rbi);
+            set('r', g('batting.runs')); set('sb', g('batting.stolenBases', 'stolenBases'));
+            set('obp', g('batting.onBasePct', 'onBasePct')); set('slg', g('batting.slugAvg', 'slugAvg')); set('ops', g('batting.OPS', 'OPS'));
+            set('war', r1(g('batting.WARBR', 'WARBR')));
+            const h = g('batting.hits') || 0, bb = g('batting.walks') || 0;
+            out.fantasyPts = +(((out.r || 0) + (rbi || 0) + 2 * (out.sb || 0) + 4 * (hr || 0) + h + bb) / 18).toFixed(1);
+        }
     }
-    if (sport === 'nfl') {
-        const passYds = statMap['passyds'] || statMap['passingyards'] || 0;
-        const rushYds = statMap['rushyds'] || statMap['rushingyards'] || 0;
-        const tds = statMap['passtd'] || statMap['passingtouchdowns'] || 0;
-        const rec = statMap['rec'] || statMap['receptions'] || 0;
-        const recYds = statMap['recyds'] || statMap['receivingyards'] || 0;
-        const fpts = passYds * 0.04 + rushYds * 0.1 + tds * 4 + rec * 1 + recYds * 0.1;
-        if (passYds === 0 && rushYds === 0 && rec === 0) return null;
-        return { passYds, rushYds, td: tds, rec, fantasyPts: +fpts.toFixed(1), trend: fpts > 20 ? 'up' : fpts < 8 ? 'down' : 'stable' };
+    if (player.fantasyPts && out.fantasyPts !== undefined) {
+        out.trend = out.fantasyPts > player.fantasyPts * 1.05 ? 'up' : out.fantasyPts < player.fantasyPts * 0.95 ? 'down' : 'stable';
     }
-    if (sport === 'mlb') {
-        const avg = statMap['avg'] || statMap['battingaverage'] || 0;
-        const hr = statMap['hr'] || statMap['homeruns'] || 0;
-        const rbi = statMap['rbi'] || 0;
-        const sb = statMap['sb'] || statMap['stolenbases'] || 0;
-        const fpts = hr * 4 + rbi * 1 + sb * 2 + avg * 20;
-        if (avg === 0 && hr === 0 && rbi === 0) return null;
-        return { avg: +avg.toFixed(3), hr, rbi, sb, fantasyPts: +fpts.toFixed(1), trend: fpts > 15 ? 'up' : fpts < 5 ? 'down' : 'stable' };
-    }
-    return null;
+    return out;
 }
 
 function getHeadshot(playerName) {
@@ -5215,22 +5361,116 @@ function playerSilhouetteSvg(sz) {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${sz}" height="${sz}" viewBox="0 0 80 80" style="border-radius:50%;flex-shrink:0;"><rect width="80" height="80" fill="var(--bg-input,#1e293b)"/><circle cx="40" cy="28" r="14" fill="var(--text-muted,#64748b)" opacity=".5"/><ellipse cx="40" cy="72" rx="22" ry="18" fill="var(--text-muted,#64748b)" opacity=".4"/></svg>`;
 }
 
+function svEsc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function avatarFallbackHtml(player, sz, hidden) {
+    // Neutral silhouette (no giant initials). Uses its own class so mobile .player-avatar overrides can't blow it up.
+    return `<span class="pa-fallback" style="width:${sz}px;height:${sz}px;${hidden ? 'display:none;' : ''}" aria-label="${svEsc(player.name)}">${playerSilhouetteSvg(sz)}</span>`;
+}
+
 function playerAvatarHtml(player, size, gradientColors) {
     const sz = size || 72;
-    const grad = gradientColors || 'var(--accent), #ff9a33';
-    const initials = player.name.split(' ').map(n => n[0]).join('');
     const hs = player.headshot || getHeadshot(player.name);
     if (hs) {
-        return `<img src="${hs}" alt="${player.name}" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;border:2px solid var(--border);flex-shrink:0;" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
-        <div class="player-avatar" style="width:${sz}px;height:${sz}px;font-size:${sz*0.35}px;display:none;background:linear-gradient(135deg,${grad});">${initials}</div>`;
+        return `<img src="${svEsc(hs)}" alt="${svEsc(player.name)}" data-pname="${svEsc(player.name)}" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;border:2px solid var(--border);flex-shrink:0;background:var(--bg-input);" loading="lazy" onerror="svAvatarFailed(this)">`
+            + avatarFallbackHtml(player, sz, true);
     }
-    // No headshot: show initials with gradient, silhouette SVG for large sizes
-    if (sz >= 48) {
-        return `<div class="player-avatar" style="width:${sz}px;height:${sz}px;position:relative;background:linear-gradient(135deg,${grad});overflow:hidden;">
-            <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:${sz*0.32}px;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.3);z-index:1;">${initials}</div>
-        </div>`;
+    queueHeadshotLookup(player.name);
+    return avatarFallbackHtml(player, sz, false);
+}
+
+/* ---------- Headshot resolver: fixes missing / wrong player photos ---------- */
+const RESOLVED_HS_KEY = 'sv_headshots_v1';
+let RESOLVED_HS = {};
+try { RESOLVED_HS = JSON.parse(localStorage.getItem(RESOLVED_HS_KEY) || '{}'); } catch {}
+const HS_QUEUE = new Set();
+const HS_TRIED = new Set();
+let hsTimer = null;
+
+function normName(n) {
+    return String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+        .replace(/\b(jr|sr|ii|iii|iv|v)\b\.?/g, '').replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+}
+function findPlayerByName(name) {
+    const n = normName(name);
+    for (const [sport, list] of Object.entries(PLAYERS)) {
+        const p = (list || []).find(x => normName(x.name) === n);
+        if (p) return { sport, p };
     }
-    return `<div class="player-avatar" style="width:${sz}px;height:${sz}px;font-size:${sz*0.35}px;background:linear-gradient(135deg,${grad});">${initials}</div>`;
+    return null;
+}
+function applyResolvedHeadshots() {
+    for (const list of Object.values(PLAYERS)) for (const p of (list || [])) {
+        const r = RESOLVED_HS[normName(p.name)];
+        if (r?.url) { p.headshot = r.url; if (r.id) p.espnId = r.id; }
+    }
+}
+function svAvatarFailed(img) {
+    img.onerror = null;
+    img.style.display = 'none';
+    if (img.nextElementSibling) img.nextElementSibling.style.display = 'inline-flex';
+    const name = img.dataset.pname;
+    const hit = findPlayerByName(name);
+    if (hit && hit.p.headshot === img.getAttribute('src')) hit.p.headshot = null; // stop retrying a dead URL
+    queueHeadshotLookup(name);
+}
+function queueHeadshotLookup(name) {
+    const key = normName(name);
+    if (!key || HS_TRIED.has(key) || RESOLVED_HS[key]?.miss > Date.now()) return;
+    HS_QUEUE.add(name);
+    clearTimeout(hsTimer);
+    hsTimer = setTimeout(processHeadshotQueue, 500);
+}
+async function processHeadshotQueue() {
+    const names = [...HS_QUEUE]; HS_QUEUE.clear();
+    let fixed = 0;
+    for (const name of names) {
+        const key = normName(name);
+        if (HS_TRIED.has(key)) continue;
+        HS_TRIED.add(key);
+        const hit = findPlayerByName(name);
+        if (!hit) continue;
+        const { sport, p } = hit;
+        let found = null;
+        // 1) The player's current team roster (authoritative id + headshot)
+        try {
+            if (sport !== 'ncaa') {
+                const teams = await fetchESPNTeams(sport);
+                const t = teams.find(t => (t.abbreviation || '').toUpperCase() === String(p.team || '').toUpperCase());
+                if (t) {
+                    const roster = await fetchESPNRoster(sport, t.id);
+                    const a = roster.find(a => normName(a.displayName || a.fullName) === key);
+                    if (a) found = { id: a.id, url: a.headshot?.href || a.headshot || null };
+                }
+            }
+        } catch {}
+        // 2) ESPN player search (traded players, college players)
+        if (!found || !found.url) {
+            try {
+                const m = SV_SPORT_MAP[sport];
+                const res = await fetch(`/api/espn?sport=${m.sport}&league=${m.league}&endpoint=player-search&q=${encodeURIComponent(p.name)}`);
+                const data = res.ok ? await res.json() : {};
+                const a = (data.results || []).find(r => normName(r.name) === key);
+                if (a) found = { id: a.id, url: a.image };
+            } catch {}
+        }
+        if (found?.url) {
+            if (!(await imageLoads(found.url))) found.url = null;
+        }
+        if (found?.url) {
+            p.headshot = found.url;
+            if (found.id) p.espnId = found.id;
+            RESOLVED_HS[key] = { url: found.url, id: found.id || null };
+            fixed++;
+        } else {
+            RESOLVED_HS[key] = { miss: Date.now() + 24 * 3600 * 1000 }; // don't hammer ESPN; retry tomorrow
+        }
+    }
+    try { localStorage.setItem(RESOLVED_HS_KEY, JSON.stringify(RESOLVED_HS)); } catch {}
+    if (fixed) initView(State.currentView);
+}
+function imageLoads(url) {
+    return new Promise(res => { const i = new Image(); i.onload = () => res(i.naturalWidth > 1); i.onerror = () => res(false); i.src = url; setTimeout(() => res(false), 8000); });
 }
 
 /* ============================================================
@@ -6706,6 +6946,12 @@ document.addEventListener('DOMContentLoaded', () => {
     populateHeadshots();
     const restored = restoreCachedRosters();
     if (restored > 0) populateHeadshots();
+    applyResolvedHeadshots();
+    applyCachedLiveStats();
+    setSeasonOption();
+    // Pull current-season stats for the sport on screen first (bundled numbers are only a fallback)
+    enrichESPNStats(State.currentSport, PLAYERS[State.currentSport] || []).catch(() => {});
+    setInterval(refreshScoreTicker, 60000);
     updateWatchlistBadge();
     renderDashboard();
     refreshScoreTicker();

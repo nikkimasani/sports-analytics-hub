@@ -5202,7 +5202,8 @@ async function loadFullRosters() {
    LIVE SEASON STATS (ESPN) — replaces the bundled 2024 numbers
    ============================================================ */
 const SV_SPORT_MAP = { nba: {sport:'basketball',league:'nba'}, nfl: {sport:'football',league:'nfl'}, mlb: {sport:'baseball',league:'mlb'}, ncaa: {sport:'football',league:'college-football'} };
-const LIVE_STATS_KEY = 'sv_live_stats_v1_';
+const LIVE_STATS_KEY = 'sv_live_stats_v2_';
+try { Object.keys(localStorage).filter(k => k.startsWith('sv_live_stats_v1_')).forEach(k => localStorage.removeItem(k)); } catch {}
 const LIVE_STATS_TTL = 6 * 60 * 60 * 1000; // 6h
 const LIVE_STATUS = {};
 
@@ -5230,6 +5231,7 @@ function saveLiveStatsCache(sport, cache) {
 
 function applyLiveStats(sport, player, entry) {
     if (!entry || !entry.stats) return false;
+    if (player._baseFP === undefined) player._baseFP = player.fantasyPts || 0; // trend is always vs. the original baseline
     const mapped = mapLiveStats(sport, player, entry.stats);
     if (!mapped) return false;
     Object.assign(player, mapped, { liveSeason: entry.season, liveCurrent: !!entry.current });
@@ -5244,36 +5246,77 @@ function applyCachedLiveStats() {
     }
 }
 
-async function enrichESPNStats(sport, players, opts = {}) {
+// Only the stat keys mapLiveStats uses are kept, so the on-phone cache stays tiny (raw ESPN payloads blew the storage quota)
+const LIVE_KEEP = new Set(['gamesplayed','avgpoints','avgrebounds','avgassists','avgsteals','avgblocks','avgturnovers','fieldgoalpct','freethrowpct','avgminutes','per',
+  'passingyards','passingtouchdowns','interceptions','rushingyards','rushingtouchdowns','receptions','receivingyards','receivingtouchdowns','receivingtargets','completionpct','qbrating','quarterbackrating',
+  'innings','strikeouts','wins','era','whip','walks','homeruns','opponentavg','warbr','saves','earnedruns','hits','avg','rbis','runs','stolenbases','onbasepct','slugavg','ops']);
+function compactLiveEntry(entry) {
+    if (!entry || !entry.stats) return null;
+    const stats = {};
+    for (const [k, v] of Object.entries(entry.stats)) {
+        const leaf = k.split('.').pop().toLowerCase();
+        if (LIVE_KEEP.has(leaf)) stats[k] = Math.round(v * 1000) / 1000;
+    }
+    return { season: entry.season, current: entry.current, stats };
+}
+
+const ENRICH_CHAIN = {};
+function enrichESPNStats(sport, players, opts = {}) {
+    // Serialize per sport so boot + roster sync don't fetch the same players twice
+    ENRICH_CHAIN[sport] = (ENRICH_CHAIN[sport] || Promise.resolve()).catch(() => {}).then(() => runEnrich(sport, players, opts));
+    return ENRICH_CHAIN[sport];
+}
+
+async function runEnrich(sport, players, opts) {
     const m = SV_SPORT_MAP[sport];
     if (!m) return 0;
     const cache = loadLiveStatsCache(sport);
     const list = (players || []).filter(p => p.espnId);
-    const need = opts.force ? list : list.filter(p => !(p.espnId in cache.athletes));
-    let enriched = 0, failedBatches = 0;
-    LIVE_STATUS[sport] = { state: 'loading', done: 0, total: list.length };
+    // Featured players (the ones on the dashboard/leaderboards) first; roster-only imports after
+    const featured = p => (p.fantasyPts || 0) > 0 || p.adp;
+    const need = (opts.force ? list : list.filter(p => !(p.espnId in cache.athletes)))
+        .sort((a, b) => (featured(b) ? 1 : 0) - (featured(a) ? 1 : 0));
+    const firstPassCount = need.filter(featured).length;
+    let failedBatches = 0, fetched = 0;
+    LIVE_STATUS[sport] = { state: 'loading', done: list.length - need.length, total: list.length };
     updateLiveStatsStatus();
 
-    const batchSize = 12;
-    for (let i = 0; i < need.length; i += batchSize) {
-        const ids = [...new Set(need.slice(i, i + batchSize).map(p => String(p.espnId)))];
-        try {
-            const res = await fetch(`/api/espn?sport=${m.sport}&league=${m.league}&endpoint=athlete-season&ids=${ids.join(',')}`);
-            if (!res.ok) throw new Error(res.status);
-            const data = await res.json();
-            for (const id of ids) cache.athletes[id] = data.athletes?.[id] || null;
-        } catch { failedBatches++; }
-        LIVE_STATUS[sport].done = Math.min(list.length, i + batchSize + (list.length - need.length));
+    const applyAll = () => { let n = 0; list.forEach(p => { if (applyLiveStats(sport, p, cache.athletes[p.espnId])) n++; }); return n; };
+    // Cached stats show instantly
+    if (list.length - need.length > 0) { applyAll(); if (!opts.silent) initView(State.currentView); }
+
+    const batchSize = 12, parallel = 4;
+    const batches = [];
+    for (let i = 0; i < need.length; i += batchSize) batches.push([...new Set(need.slice(i, i + batchSize).map(p => String(p.espnId)))]);
+    let renderedFirstPass = firstPassCount === 0;
+    for (let i = 0; i < batches.length; i += parallel) {
+        await Promise.all(batches.slice(i, i + parallel).map(async ids => {
+            try {
+                const res = await fetch(`/api/espn?sport=${m.sport}&league=${m.league}&endpoint=athlete-season&ids=${ids.join(',')}`);
+                if (!res.ok) throw new Error(res.status);
+                const data = await res.json();
+                for (const id of ids) cache.athletes[id] = compactLiveEntry(data.athletes?.[id]);
+            } catch { failedBatches++; }
+            fetched += ids.length;
+        }));
+        LIVE_STATUS[sport].done = Math.min(list.length, list.length - need.length + fetched);
         updateLiveStatsStatus();
+        // As soon as the featured players are in, update the screen — don't wait for thousands of roster players
+        if (!renderedFirstPass && fetched >= firstPassCount) {
+            renderedFirstPass = true;
+            applyAll();
+            saveLiveStatsCache(sport, cache);
+            if (!opts.silent && State.currentSport === sport) initView(State.currentView);
+        }
     }
     cache.ts = cache.ts || Date.now();
     saveLiveStatsCache(sport, cache);
 
-    list.forEach(p => { if (applyLiveStats(sport, p, cache.athletes[p.espnId])) enriched++; });
+    const enriched = applyAll();
     LIVE_STATUS[sport] = { state: enriched ? 'live' : (failedBatches ? 'error' : 'none'), enriched, total: list.length,
         season: Object.values(cache.athletes).find(a => a?.season)?.season, at: Date.now() };
     updateLiveStatsStatus();
-    if (enriched && !opts.silent) initView(State.currentView);
+    if (enriched && !opts.silent && State.currentSport === sport) initView(State.currentView);
     return enriched;
 }
 
@@ -5346,8 +5389,9 @@ function mapLiveStats(sport, player, st) {
             out.fantasyPts = +(((out.r || 0) + (rbi || 0) + 2 * (out.sb || 0) + 4 * (hr || 0) + h + bb) / 18).toFixed(1);
         }
     }
-    if (player.fantasyPts && out.fantasyPts !== undefined) {
-        out.trend = out.fantasyPts > player.fantasyPts * 1.05 ? 'up' : out.fantasyPts < player.fantasyPts * 0.95 ? 'down' : 'stable';
+    const base = player._baseFP ?? player.fantasyPts;
+    if (base && out.fantasyPts !== undefined) {
+        out.trend = out.fantasyPts > base * 1.05 ? 'up' : out.fantasyPts < base * 0.95 ? 'down' : 'stable';
     }
     return out;
 }

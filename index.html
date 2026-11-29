@@ -1457,18 +1457,20 @@ function createDashWidget(widget, sport, players, config) {
         `).join('') + (favPlayers.length > 5 ? `<div style="text-align:center;padding:8px;"><button class="btn btn-sm btn-secondary" onclick="showView('watchlist')">View All (${favPlayers.length})</button></div>` : '')
         : '<div class="empty-state" style="padding:20px 0;"><div class="subtitle">Star players to add to watchlist</div></div>';
     } else if (widget.id === 'streaks') {
-        const allP = [];
-        for (const s of Object.keys(PLAYERS)) (PLAYERS[s] || []).forEach(p => allP.push({...p, sport: s}));
-        const hot = allP.filter(p => p.trend === 'up').sort((a, b) => (b.fantasyPts || 0) - (a.fantasyPts || 0)).slice(0, 3);
-        const cold = allP.filter(p => p.trend === 'down').sort((a, b) => (a.fantasyPts || 0) - (b.fantasyPts || 0)).slice(0, 3);
+        // Only the selected sport — fantasy scales differ by sport, so mixing them made every "hot" player NBA and every "cold" one NFL
+        const sp = State.currentSport;
+        const allP = (PLAYERS[sp] || []).filter(p => (p.fantasyPts || 0) > 0).map(p => ({ ...p, sport: sp }));
+        const hot = allP.filter(p => p.trend === 'up').sort((a, b) => b.fantasyPts - a.fantasyPts).slice(0, 3);
+        // Notable players trending down (not bench players with near-zero scores)
+        const cold = allP.filter(p => p.trend === 'down').sort((a, b) => b.fantasyPts - a.fantasyPts).slice(0, 3);
         bodyHtml = `<div style="margin-bottom:10px;font-size:0.78rem;font-weight:700;color:var(--success);">🔥 Hot Streaks</div>`;
         bodyHtml += hot.length ? hot.map(p => `<div style="display:flex;align-items:center;gap:10px;padding:5px 0;font-size:0.85rem;">
-            ${playerAvatarHtml(p, 24)} <span style="font-weight:600;">${p.name}</span>
+            ${playerAvatarHtml(p, 24)} <span style="font-weight:600;">${p.name}</span> <span style="font-size:0.72rem;color:var(--text-muted);">${p.team || ''}</span>
             <span style="margin-left:auto;font-family:var(--font-mono);color:var(--success);">▲ ${p.fantasyPts?.toFixed(1)}</span>
         </div>`).join('') : '<div style="font-size:0.8rem;color:var(--text-muted);padding:4px 0;">No hot streaks</div>';
         bodyHtml += `<div style="margin:10px 0 6px;font-size:0.78rem;font-weight:700;color:var(--danger);">❄️ Cold Streaks</div>`;
         bodyHtml += cold.length ? cold.map(p => `<div style="display:flex;align-items:center;gap:10px;padding:5px 0;font-size:0.85rem;">
-            ${playerAvatarHtml(p, 24)} <span style="font-weight:600;">${p.name}</span>
+            ${playerAvatarHtml(p, 24)} <span style="font-weight:600;">${p.name}</span> <span style="font-size:0.72rem;color:var(--text-muted);">${p.team || ''}</span>
             <span style="margin-left:auto;font-family:var(--font-mono);color:var(--danger);">▼ ${p.fantasyPts?.toFixed(1)}</span>
         </div>`).join('') : '<div style="font-size:0.8rem;color:var(--text-muted);padding:4px 0;">No cold streaks</div>';
     } else if (widget.id === 'scores') {

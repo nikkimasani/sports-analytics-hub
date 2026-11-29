@@ -1312,13 +1312,15 @@ function resetDashboardWidgets() {
 function renderDashboard() {
     const sport = State.currentSport;
     const players = PLAYERS[sport] || [];
+    const rated = players.filter(p => (p.fantasyPts || 0) > 0).sort((a, b) => b.fantasyPts - a.fantasyPts);
     const config = SPORT_CONFIG[sport];
 
     // Stat tiles
     const statsHtml = [
-        { label: 'Players Tracked', value: players.length, cssClass: sport },
-        { label: 'Avg Fantasy Pts', value: players.length ? (players.reduce((s, p) => s + (p.fantasyPts || 0), 0) / players.length).toFixed(1) : '0', cssClass: sport },
-        { label: 'Top Performer', value: players[0]?.name?.split(' ').pop() || '—', cssClass: sport },
+        // Only players with real stats count — roster-only imports (no stats yet) would drag the average toward 0
+        { label: 'Players Tracked', value: rated.length, cssClass: sport },
+        { label: 'Avg Fantasy Pts', value: rated.length ? (rated.reduce((s, p) => s + p.fantasyPts, 0) / rated.length).toFixed(1) : '0', cssClass: sport },
+        { label: 'Top Performer', value: rated[0]?.name?.split(' ').pop() || '—', cssClass: sport },
         { label: 'Models Available', value: MODELS.filter(m => m.sport === 'all' || m.sport === sport).length, cssClass: sport },
     ].map(s => `
         <div class="stat-tile ${s.cssClass}">

@@ -5,7 +5,7 @@
    time, or nothing. It never falls back to built-in numbers.
    ============================================================ */
 const SV_SPORT_MAP = { nba: {sport:'basketball',league:'nba'}, nfl: {sport:'football',league:'nfl'}, mlb: {sport:'baseball',league:'mlb'}, ncaa: {sport:'football',league:'college-football'} };
-const LIVE_KEY = 'sv_live_v3_';
+const LIVE_KEY = 'sv_live_v4_';
 const LIVE_FRESH_MS = 15 * 60 * 1000;                 // refresh a sport when its data is older than this
 const LIVE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;      // never show saved data older than a week
 const LIVE_ID_BASE = { nba: 1e8, nfl: 2e8, mlb: 3e8, ncaa: 4e8 }; // stable ids for players without a built-in id
@@ -18,7 +18,7 @@ const LIVE_IDENTITY = ['id', 'espnId', 'name', 'team', 'pos', 'draft', 'headshot
 
 // Remove data saved by older versions, which mixed in 2024 numbers and wrong teams
 try {
-    Object.keys(localStorage).filter(k => k === 'statvault_rosters_v1' || k === 'sv_headshots_v1' || /^sv_live_stats_v\d_/.test(k) || /^sv_api_v2_roster_/.test(k))
+    Object.keys(localStorage).filter(k => k === 'statvault_rosters_v1' || k === 'sv_headshots_v1' || /^sv_live_v3_/.test(k) || /^sv_live_stats_v\d_/.test(k) || /^sv_api_v2_roster_/.test(k))
         .forEach(k => localStorage.removeItem(k));
 } catch {}
 
@@ -150,7 +150,7 @@ async function loadSeasonStats(sport) {
     const older = [];
     await pool(batches, 5, async ids => {
         try {
-            const { athletes } = await liveGet(sport, 'athlete-season', `&ids=${ids.join(',')}`);
+            const { athletes } = await liveGet(sport, 'athlete-season', `&rev=2&ids=${ids.join(',')}`);
             for (const id of ids) {
                 const p = byId.get(id), entry = athletes?.[id];
                 if (entry?.error) { missed++; continue; } // keep the last good numbers

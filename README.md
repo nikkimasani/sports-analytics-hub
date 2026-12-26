@@ -22,7 +22,9 @@ Plain HTML/CSS/JS (no build step) plus three Vercel serverless functions.
 
 | Path | What it does |
 |---|---|
-| `index.html`, `styles.css`, `data.js` | The app |
+| `index.html`, `styles.css` | The app |
+| `live-data.js` | Teams, stats, rankings, injuries and trends, live from ESPN |
+| `players.js` | Player names and app ids only (no stats or teams) |
 | `api/espn.js` | Proxies ESPN's public site API for scores, standings and stats |
 | `api/odds.js` | The Odds API proxy (needs `ODDS_API_KEY`) |
 | `api/scout.js` | AI scouting reports via Anthropic (needs `ANTHROPIC_API_KEY`) |

@@ -1,13 +1,14 @@
-const CACHE_VERSION = 'statvault-v7';
-const STATIC_CACHE = 'statvault-static-v6';
-const DATA_CACHE = 'statvault-data-v6';
+const CACHE_VERSION = 'statvault-v8';
+const STATIC_CACHE = 'statvault-static-v7';
+const DATA_CACHE = 'statvault-data-v7';
 
 // App shell — always cached for offline use
 const APP_SHELL = [
     '/',
     '/index.html',
     '/styles.css',
-    '/data.js',
+    '/players.js',
+    '/live-data.js',
     '/manifest.json',
     'https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap'
 ];
@@ -20,7 +21,7 @@ const API_PATTERNS = [
 ];
 
 // Max age for cached API data (in ms)
-const API_MAX_AGE = 30 * 60 * 1000; // 30 minutes
+const API_MAX_AGE = 10 * 60 * 1000; // 10 minutes
 const SCOREBOARD_MAX_AGE = 5 * 60 * 1000; // 5 minutes for live scores
 
 self.addEventListener('install', e => {
@@ -80,7 +81,7 @@ self.addEventListener('fetch', e => {
 });
 
 function isStaticAsset(url) {
-    return /\.(css|js|json|svg|png|jpg|jpeg|webp|woff2?|ttf)$/i.test(url.pathname) ||
+    return /\.(css|json|svg|png|jpg|jpeg|webp|woff2?|ttf)$/i.test(url.pathname) ||
            url.hostname === 'fonts.googleapis.com' ||
            url.hostname === 'fonts.gstatic.com';
 }

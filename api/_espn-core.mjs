@@ -1,7 +1,7 @@
 const VALID_SPORTS = ['basketball', 'football', 'baseball'];
 const VALID_LEAGUES = ['nba', 'nfl', 'mlb', 'college-football', 'mens-college-basketball'];
-const VALID_ENDPOINTS = ['athletes', 'scoreboard', 'teams', 'standings', 'allteams', 'athlete-stats', 'athlete-gamelog', 'news', 'summary', 'athlete-season', 'player-search', 'health'];
-const API_VERSION = '2026-11-29';
+const VALID_ENDPOINTS = ['athletes', 'scoreboard', 'teams', 'standings', 'allteams', 'athlete-stats', 'athlete-gamelog', 'news', 'summary', 'athlete-season', 'player-search', 'health', 'roster', 'draft-ranks', 'recent-games', 'cfb-leaders', 'cfb-players'];
+const API_VERSION = '2026-12-26';
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -85,19 +85,21 @@ function flattenOverviewStats(json) {
   return flat;
 }
 
-async function getJson(url) {
+async function getJson(url, extra, onFail) {
   try {
-    const res = await fetch(url, { headers: UPSTREAM_HEADERS });
-    if (!res.ok) return null;
+    const res = await fetch(url, { headers: { ...UPSTREAM_HEADERS, ...extra } });
+    if (!res.ok) { if (res.status !== 404) onFail?.(res.status); return null; }
     return await res.json();
-  } catch { return null; }
+  } catch (e) { onFail?.(e.message); return null; }
 }
 
 async function athleteSeason(sport, league, id) {
   const year = currentSeasonYear(sport);
   // ESPN's core API is the canonical source for season totals/averages
+  let hiccup = false;
   for (const season of [year, year - 1]) {
-    const json = await getJson(`https://sports.core.api.espn.com/v2/sports/${sport}/leagues/${league}/seasons/${season}/types/2/athletes/${id}/statistics?lang=en&region=us`);
+    const json = await getJson(`https://sports.core.api.espn.com/v2/sports/${sport}/leagues/${league}/seasons/${season}/types/2/athletes/${id}/statistics?lang=en&region=us`, null, () => { hiccup = true; });
+    if (hiccup) return { error: true }; // not a 404: the player may well have stats
     const stats = flattenCoreStats(json);
     if (Object.keys(stats).length) return { season, current: season === year, source: 'espn-core', stats };
   }
@@ -147,13 +149,125 @@ async function playerSearch(sport, league, q) {
   return [];
 }
 
+// ---- Compact live rosters -------------------------------------------------
+// ESPN sends NFL/MLB rosters grouped ({position, items:[...]}) but NBA rosters
+// as one flat list. Handle both, and strip ~98% of the payload for phones.
+export function rosterAthletes(json) {
+  return (json?.athletes || []).flatMap(a => Array.isArray(a?.items) ? a.items : (a?.id ? [a] : []));
+}
+
+export function compactRoster(json) {
+  return rosterAthletes(json).map(a => {
+    const salary = a.contract?.salary ?? a.contracts?.[0]?.salary;
+    const injury = a.injuries?.[0]?.status || '';
+    return {
+      id: String(a.id), name: a.displayName || a.fullName, pos: a.position?.abbreviation || '?',
+      headshot: a.headshot?.href || null, age: a.age ?? null, exp: a.experience?.years ?? null,
+      injury: /^active$/i.test(injury) ? '' : injury, salary: salary > 0 ? salary : null,
+    };
+  }).filter(a => a.name);
+}
+
+// ---- Current ESPN fantasy draft rankings (id -> rank) ----------------------
+const FANTASY = { nba: ['fba', 1, 'STANDARD'], nfl: ['ffl', 3, 'PPR'], mlb: ['flb', 1, 'STANDARD'] };
+async function draftRanks(sport, league) {
+  const f = FANTASY[league];
+  if (!f) return { ranks: {} };
+  const year = currentSeasonYear(sport);
+  const filter = { players: { limit: 600, sortDraftRanks: { sortPriority: 1, sortAsc: true, value: f[2] } } };
+  const url = `https://lm-api-reads.fantasy.espn.com/apis/v3/games/${f[0]}/seasons/${year}/segments/0/leaguedefaults/${f[1]}?view=mDraftDetail&view=players_wl`;
+  const json = await getJson(url, { 'X-Fantasy-Filter': JSON.stringify(filter) });
+  const ranks = {}, positions = {};
+  (json?.players || []).forEach((x, i) => {
+    if (!(x.player?.id > 0)) return;
+    if (i < 300) ranks[x.player.id] = i + 1;
+    if (league === 'nba') positions[x.player.id] = x.player.defaultPositionId; // rosters only say G / F / C
+  });
+  return { ranks, positions };
+}
+
+// ---- Real game-by-game log --------------------------------------------------
+const num = v => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
+const innings = v => { const n = num(v), whole = Math.trunc(n); return whole + (n - whole) * 10 / 3; }; // "6.1" = 6 1/3
+
+export function gameFantasyPoints(sport, g) {
+  if (sport === 'basketball') return num(g.points) + 1.2 * num(g.totalRebounds) + 1.5 * num(g.assists) + 3 * num(g.steals) + 3 * num(g.blocks) - num(g.turnovers);
+  if (sport === 'football') return num(g.passingYards) * 0.04 + num(g.passingTouchdowns) * 4 - num(g.interceptions) * 2
+    + num(g.rushingYards) * 0.1 + num(g.rushingTouchdowns) * 6 + num(g.receptions) + num(g.receivingYards) * 0.1 + num(g.receivingTouchdowns) * 6;
+  if ('innings' in g) return innings(g.innings) * 3 + num(g.strikeouts) - num(g.earnedRuns) * 2 - num(g.hits) - num(g.walks)
+    + (/^W/.test(g['wins-losses'] || '') ? 5 : 0) + (/^SV?\b/.test(g['saves-blownSaves-holds'] || '') ? 5 : 0);
+  return num(g.runs) + num(g.RBIs) + 2 * num(g.stolenBases) + 4 * num(g.homeRuns) + num(g.hits) + num(g.walks);
+}
+
+export function parseGameLog(sport, json, limit = 10) {
+  const names = json?.names || [];
+  const regular = (json?.seasonTypes || []).filter(t => /regular/i.test(t.displayName || ''));
+  const games = [];
+  for (const type of regular) for (const cat of type.categories || []) for (const ev of cat.events || []) {
+    const meta = json.events?.[ev.eventId];
+    if (!meta) continue;
+    const stats = {};
+    names.forEach((n, i) => { stats[n] = ev.stats?.[i]; });
+    games.push({
+      date: meta.gameDate || null, opp: meta.opponent?.abbreviation || '', at: meta.atVs || '', result: meta.gameResult || '',
+      fp: +gameFantasyPoints(sport, stats).toFixed(1), stats,
+    });
+  }
+  games.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const avg = games.length ? games.reduce((s, g) => s + g.fp, 0) / games.length : null;
+  return { played: games.length, avg: avg === null ? null : +avg.toFixed(1), games: games.slice(0, limit) };
+}
+
+async function recentGames(sport, league, id) {
+  const path = `/apis/common/v3/sports/${sport}/${league}/athletes/${id}/gamelog?season=${currentSeasonYear(sport)}`;
+  for (const host of ['https://site.web.api.espn.com', 'https://site.api.espn.com']) {
+    const json = await getJson(host + path);
+    if (json) return parseGameLog(sport, json);
+  }
+  return null;
+}
+
+// ---- College football: this season's real statistical leaders ---------------
+async function cfbLeaders() {
+  const year = currentSeasonYear('football');
+  const json = await getJson(`https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/${year}/types/2/leaders?limit=25`);
+  const wanted = new Set(['passingYards', 'rushingYards', 'receivingYards', 'passingTouchdowns', 'rushingTouchdowns', 'receivingTouchdowns']);
+  const out = new Map();
+  for (const cat of json?.categories || []) if (wanted.has(cat.name)) for (const l of cat.leaders || []) {
+    const id = l.athlete?.$ref?.match(/athletes\/(\d+)/)?.[1], team = l.team?.$ref?.match(/teams\/(\d+)/)?.[1];
+    if (id && team) out.set(id, team);
+  }
+  return [...out].map(([id, team]) => `${id}:${team}`);
+}
+
+async function cfbPlayers(pairs) {
+  const base = `https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/${currentSeasonYear('football')}`;
+  const teams = {};
+  await Promise.all([...new Set(pairs.map(p => p[1]))].map(async t => { teams[t] = await getJson(`${base}/teams/${t}?lang=en&region=us`); }));
+  const players = await Promise.all(pairs.map(async ([id, t]) => {
+    const a = await getJson(`${base}/athletes/${id}?lang=en&region=us`);
+    if (!a?.displayName) return null;
+    return { id, name: a.displayName, pos: a.position?.abbreviation || '?', team: teams[t]?.shortDisplayName || teams[t]?.location || teams[t]?.abbreviation || '',
+      headshot: a.headshot?.href || null, age: a.age ?? null, exp: null, injury: '', salary: null, year: a.experience?.displayValue || '' };
+  }));
+  return players.filter(Boolean);
+}
+
 function cacheSeconds(endpoint) {
-  if (endpoint === 'athlete-season') return 1800;
+  if (endpoint === 'athlete-season' || endpoint === 'recent-games') return 1800;
+  if (endpoint === 'roster') return 900;
   if (endpoint === 'player-search') return 86400;
   if (endpoint === 'scoreboard') return 60;
   if (endpoint === 'news') return 300;
   if (endpoint === 'standings') return 900;
   return 3600;
+}
+
+// Real data is cached briefly; an ESPN failure is reported as one and never cached.
+function live(data, endpoint) {
+  if (!data) return Response.json({ error: 'ESPN data unavailable' }, { status: 502, headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' } });
+  const s = cacheSeconds(endpoint);
+  return Response.json(data, { headers: { ...CORS_HEADERS, 'Cache-Control': `public, max-age=${s}, s-maxage=${s}` } });
 }
 
 export async function onRequestOptions() {
@@ -189,7 +303,31 @@ export async function onRequestGet({ request }) {
     if (!ids.length) return Response.json({ error: 'athlete-season requires ids' }, { status: 400, headers: CORS_HEADERS });
     const out = {};
     await Promise.all(ids.map(async id => { out[id] = await athleteSeason(sport, league, id); }));
-    return Response.json({ season: currentSeasonYear(sport), athletes: out }, { headers: { ...CORS_HEADERS, 'Cache-Control': `public, max-age=${cacheSeconds(endpoint)}` } });
+    const s = Object.values(out).some(x => x?.error) ? 0 : cacheSeconds(endpoint);
+    return Response.json({ season: currentSeasonYear(sport), athletes: out }, { headers: { ...CORS_HEADERS, 'Cache-Control': `public, max-age=${s}, s-maxage=${s}` } });
+  }
+  if (endpoint === 'roster') {
+    if (!/^\d{1,6}$/.test(team || '')) return Response.json({ error: 'roster requires a numeric team' }, { status: 400, headers: CORS_HEADERS });
+    const up = await fetchEspn(`/apis/site/v2/sports/${sport}/${league}/teams/${team}/roster`);
+    let players = []; try { if (up.ok) players = compactRoster(JSON.parse(up.text)); } catch {}
+    return live(players.length ? { team, players } : null, endpoint);
+  }
+  if (endpoint === 'draft-ranks') {
+    const data = await draftRanks(sport, league);
+    return live(Object.keys(data.ranks).length ? data : null, endpoint);
+  }
+  if (endpoint === 'recent-games') {
+    if (!/^\d{1,12}$/.test(athleteId || '')) return Response.json({ error: 'recent-games requires athleteId' }, { status: 400, headers: CORS_HEADERS });
+    return live(await recentGames(sport, league, athleteId), endpoint);
+  }
+  if (endpoint === 'cfb-leaders') {
+    const ids = await cfbLeaders();
+    return live(ids.length ? { ids } : null, endpoint);
+  }
+  if (endpoint === 'cfb-players') {
+    const pairs = (url.searchParams.get('ids') || '').split(',').filter(x => /^\d{1,12}:\d{1,6}$/.test(x)).slice(0, 12).map(x => x.split(':'));
+    const players = pairs.length ? await cfbPlayers(pairs) : [];
+    return live(players.length ? { players } : null, endpoint);
   }
   if (endpoint === 'player-search') {
     const q = (url.searchParams.get('q') || '').trim().slice(0, 60);

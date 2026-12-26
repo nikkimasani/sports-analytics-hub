@@ -124,14 +124,7 @@ function buildLivePlayers(sport, entries, ranks, positions, previous) {
 }
 
 async function fetchRosterEntries(sport) {
-    if (sport === 'ncaa') {
-        const { ids } = await liveGet(sport, 'cfb-leaders');
-        const batches = []; for (let i = 0; i < ids.length; i += 12) batches.push(ids.slice(i, i + 12));
-        const entries = [];
-        await pool(batches, 4, async b => { try { entries.push(...(await liveGet(sport, 'cfb-players', `&ids=${b.join(',')}`)).players); } catch {} });
-        if (!entries.length) throw new Error('No college players returned');
-        return entries;
-    }
+    if (sport === 'ncaa') return (await liveGet(sport, 'cfb-leaders')).players;
     const teams = await fetchESPNTeams(sport);
     if (!teams.length) throw new Error('No teams returned');
     const entries = []; const missed = [];

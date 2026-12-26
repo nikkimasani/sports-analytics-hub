@@ -1,6 +1,6 @@
 const VALID_SPORTS = ['basketball', 'football', 'baseball'];
 const VALID_LEAGUES = ['nba', 'nfl', 'mlb', 'college-football', 'mens-college-basketball'];
-const VALID_ENDPOINTS = ['athletes', 'scoreboard', 'teams', 'standings', 'allteams', 'athlete-stats', 'athlete-gamelog', 'news', 'summary', 'athlete-season', 'player-search', 'health', 'roster', 'draft-ranks', 'recent-games', 'cfb-leaders', 'cfb-players'];
+const VALID_ENDPOINTS = ['athletes', 'scoreboard', 'teams', 'standings', 'allteams', 'athlete-stats', 'athlete-gamelog', 'news', 'summary', 'athlete-season', 'player-search', 'health', 'roster', 'draft-ranks', 'recent-games', 'cfb-leaders'];
 const API_VERSION = '2026-12-26';
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -93,21 +93,45 @@ async function getJson(url, extra, onFail) {
   } catch (e) { onFail?.(e.message); return null; }
 }
 
+// The overview feed has the same totals as the core feed but leaves some out. Fill those from the player's game log.
+async function completeOverviewStats(sport, league, id, st) {
+  if (!Object.keys(st).length || sport === 'basketball') return st;
+  if (sport === 'football') {
+    const log = await recentGames(sport, league, id);
+    if (!log) return {};
+    if ('fieldGoalsMade-fieldGoalAttempts' in st) st.fieldGoalsMade = st['fieldGoalsMade-fieldGoalAttempts'];
+    return { ...st, gamesPlayed: log.played, 'passing.interceptions': st.interceptions ?? 0 };
+  }
+  if ('innings' in st) {
+    const log = await recentGames(sport, league, id, 200);
+    const count = (key, re) => (log?.games || []).filter(g => re.test(g.stats[key] || '')).length;
+    const ip = innings(st.innings), out = { 'pitching.innings': ip, 'pitching.wins': count('wins-losses', /^W/), 'pitching.saves': count('saves-blownSaves-holds', /^SV?\b/) };
+    if (ip > 0) { out['pitching.ERA'] = +(9 * st.earnedRuns / ip).toFixed(2); out['pitching.WHIP'] = +((st.hits + st.walks) / ip).toFixed(2); }
+    for (const k of ['gamesPlayed', 'strikeouts', 'walks', 'homeRuns', 'earnedRuns', 'hits']) if (k in st) out[`pitching.${k}`] = st[k];
+    return out;
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(st)) out[`batting.${k}`] = v;
+  if (st.atBats > 0 && !('avg' in st)) out['batting.avg'] = +(st.hits / st.atBats).toFixed(3);
+  return out;
+}
+
 async function athleteSeason(sport, league, id) {
   const year = currentSeasonYear(sport);
   // ESPN's core API is the canonical source for season totals/averages
-  let hiccup = false;
+  let hiccup = null;
   for (const season of [year, year - 1]) {
-    const json = await getJson(`https://sports.core.api.espn.com/v2/sports/${sport}/leagues/${league}/seasons/${season}/types/2/athletes/${id}/statistics?lang=en&region=us`, null, () => { hiccup = true; });
-    if (hiccup) return { error: true }; // not a 404: the player may well have stats
+    const json = await getJson(`https://sports.core.api.espn.com/v2/sports/${sport}/leagues/${league}/seasons/${season}/types/2/athletes/${id}/statistics?lang=en&region=us`, null, why => { hiccup = why; });
+    if (hiccup) break; // not a 404: the player may well have stats, so ask the overview feed below
     const stats = flattenCoreStats(json);
     if (Object.keys(stats).length) return { season, current: season === year, source: 'espn-core', stats };
   }
   // Fallback: athlete overview (current season splits)
-  const ov = await getJson(`https://site.web.api.espn.com/apis/common/v3/sports/${sport}/${league}/athletes/${id}/overview`);
-  const stats = flattenOverviewStats(ov);
+  const ovPath = `/apis/common/v3/sports/${sport}/${league}/athletes/${id}/overview`;
+  const ov = await getJson(ESPN_HOSTS[0] + ovPath) || await getJson(ESPN_HOSTS[1] + ovPath);
+  const stats = await completeOverviewStats(sport, league, id, flattenOverviewStats(ov));
   if (Object.keys(stats).length) return { season: year, current: true, source: 'espn-overview', stats };
-  return null;
+  return hiccup ? { error: true, why: String(hiccup) } : null;
 }
 
 // ---- Player lookup (for missing / wrong headshots) ----------------------
@@ -218,39 +242,24 @@ export function parseGameLog(sport, json, limit = 10) {
   return { played: games.length, avg: avg === null ? null : +avg.toFixed(1), games: games.slice(0, limit) };
 }
 
-async function recentGames(sport, league, id) {
+async function recentGames(sport, league, id, limit) {
   const path = `/apis/common/v3/sports/${sport}/${league}/athletes/${id}/gamelog?season=${currentSeasonYear(sport)}`;
-  for (const host of ['https://site.web.api.espn.com', 'https://site.api.espn.com']) {
+  for (const host of ESPN_HOSTS) {
     const json = await getJson(host + path);
-    if (json) return parseGameLog(sport, json);
+    if (json) return parseGameLog(sport, json, limit);
   }
   return null;
 }
 
-// ---- College football: this season's real statistical leaders ---------------
-async function cfbLeaders() {
-  const year = currentSeasonYear('football');
-  const json = await getJson(`https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/${year}/types/2/leaders?limit=25`);
+// ---- College football (FBS): this season's real statistical leaders ---------
+export function parseCfbLeaders(json) {
   const wanted = new Set(['passingYards', 'rushingYards', 'receivingYards', 'passingTouchdowns', 'rushingTouchdowns', 'receivingTouchdowns']);
   const out = new Map();
-  for (const cat of json?.categories || []) if (wanted.has(cat.name)) for (const l of cat.leaders || []) {
-    const id = l.athlete?.$ref?.match(/athletes\/(\d+)/)?.[1], team = l.team?.$ref?.match(/teams\/(\d+)/)?.[1];
-    if (id && team) out.set(id, team);
+  for (const cat of json?.leaders?.categories || []) if (wanted.has(cat.name)) for (const { athlete: a, team: t } of cat.leaders || []) {
+    if (a?.id && a.displayName && t) out.set(String(a.id), { id: String(a.id), name: a.displayName, pos: a.position?.abbreviation || '?', team: t.shortDisplayName || t.abbreviation,
+      headshot: a.headshot?.href || null, age: null, exp: null, injury: '', salary: null });
   }
-  return [...out].map(([id, team]) => `${id}:${team}`);
-}
-
-async function cfbPlayers(pairs) {
-  const base = `https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/${currentSeasonYear('football')}`;
-  const teams = {};
-  await Promise.all([...new Set(pairs.map(p => p[1]))].map(async t => { teams[t] = await getJson(`${base}/teams/${t}?lang=en&region=us`); }));
-  const players = await Promise.all(pairs.map(async ([id, t]) => {
-    const a = await getJson(`${base}/athletes/${id}?lang=en&region=us`);
-    if (!a?.displayName) return null;
-    return { id, name: a.displayName, pos: a.position?.abbreviation || '?', team: teams[t]?.shortDisplayName || teams[t]?.location || teams[t]?.abbreviation || '',
-      headshot: a.headshot?.href || null, age: a.age ?? null, exp: null, injury: '', salary: null, year: a.experience?.displayValue || '' };
-  }));
-  return players.filter(Boolean);
+  return [...out.values()];
 }
 
 function cacheSeconds(endpoint) {
@@ -321,12 +330,7 @@ export async function onRequestGet({ request }) {
     return live(await recentGames(sport, league, athleteId), endpoint);
   }
   if (endpoint === 'cfb-leaders') {
-    const ids = await cfbLeaders();
-    return live(ids.length ? { ids } : null, endpoint);
-  }
-  if (endpoint === 'cfb-players') {
-    const pairs = (url.searchParams.get('ids') || '').split(',').filter(x => /^\d{1,12}:\d{1,6}$/.test(x)).slice(0, 12).map(x => x.split(':'));
-    const players = pairs.length ? await cfbPlayers(pairs) : [];
+    const players = parseCfbLeaders(await getJson(`${ESPN_HOSTS[0]}/apis/site/v3/sports/football/college-football/leaders?limit=20`));
     return live(players.length ? { players } : null, endpoint);
   }
   if (endpoint === 'player-search') {

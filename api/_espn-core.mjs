@@ -129,9 +129,19 @@ async function athleteSeason(sport, league, id) {
   // Fallback: athlete overview (current season splits)
   const ovPath = `/apis/common/v3/sports/${sport}/${league}/athletes/${id}/overview`;
   const ov = await getJson(ESPN_HOSTS[0] + ovPath) || await getJson(ESPN_HOSTS[1] + ovPath);
-  const stats = await completeOverviewStats(sport, league, id, flattenOverviewStats(ov));
-  if (Object.keys(stats).length) return { season: year, current: true, source: 'espn-overview', stats };
-  return hiccup ? { error: true, why: String(hiccup) } : null;
+  if (!ov) return { error: true, why: String(hiccup) };
+  const raw = flattenOverviewStats(ov);
+  if (!Object.keys(raw).length) return null; // ESPN answered: this player has no stats
+  // For a player who hasn't appeared this season the overview silently shows LAST season. Never pass that off as current.
+  const labelYear = Number(String(ov.statistics?.displayName || '').match(/^(20\d\d)/)?.[1]);
+  if (labelYear && labelYear !== year) return { season: labelYear, current: false, source: 'espn-overview', stats: {} };
+  if (!labelYear) {
+    const log = await recentGames(sport, league, id);
+    if (!log) return { error: true, why: 'season unverified' };
+    if (!log.played) return { season: year - 1, current: false, source: 'espn-overview', stats: {} };
+  }
+  const stats = await completeOverviewStats(sport, league, id, raw);
+  return Object.keys(stats).length ? { season: year, current: true, source: 'espn-overview', stats } : { error: true, why: 'incomplete' };
 }
 
 // ---- Player lookup (for missing / wrong headshots) ----------------------

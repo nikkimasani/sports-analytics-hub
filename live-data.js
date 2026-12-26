@@ -5,7 +5,7 @@
    time, or nothing. It never falls back to built-in numbers.
    ============================================================ */
 const SV_SPORT_MAP = { nba: {sport:'basketball',league:'nba'}, nfl: {sport:'football',league:'nfl'}, mlb: {sport:'baseball',league:'mlb'}, ncaa: {sport:'football',league:'college-football'} };
-const LIVE_KEY = 'sv_live_v4_';
+const LIVE_KEY = 'sv_live_v5_';
 const LIVE_FRESH_MS = 15 * 60 * 1000;                 // refresh a sport when its data is older than this
 const LIVE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;      // never show saved data older than a week
 const LIVE_ID_BASE = { nba: 1e8, nfl: 2e8, mlb: 3e8, ncaa: 4e8 }; // stable ids for players without a built-in id
@@ -18,7 +18,7 @@ const LIVE_IDENTITY = ['id', 'espnId', 'name', 'team', 'pos', 'draft', 'headshot
 
 // Remove data saved by older versions, which mixed in 2024 numbers and wrong teams
 try {
-    Object.keys(localStorage).filter(k => k === 'statvault_rosters_v1' || k === 'sv_headshots_v1' || /^sv_live_v3_/.test(k) || /^sv_live_stats_v\d_/.test(k) || /^sv_api_v2_roster_/.test(k))
+    Object.keys(localStorage).filter(k => k === 'statvault_rosters_v1' || k === 'sv_headshots_v1' || /^sv_live_v[34]_/.test(k) || /^sv_live_stats_v\d_/.test(k) || /^sv_api_v2_roster_/.test(k))
         .forEach(k => localStorage.removeItem(k));
 } catch {}
 
@@ -214,7 +214,7 @@ function trackedForForm(sport) {
 /* ---------- Orchestration ---------- */
 function refreshLiveView(sport, first) {
     // Redraw only screens that are safe to redraw; never reset a draft, form or simulation in progress
-    const safe = ['dashboard', 'players', 'leaders', 'trends', 'fantasy-hub', 'waiver', 'watchlist', 'injury-dash', 'streak-tracker', 'depth-charts', 'power-rankings'];
+    const safe = ['dashboard', 'players', 'leaders', 'trends', 'fantasy-hub', 'waiver', 'watchlist', 'injury-dash', 'streak-tracker', 'depth-charts'];
     updateLiveStatsStatus();
     if (first || (sport === State.currentSport && safe.includes(State.currentView)) || State.currentView === 'watchlist') initView(State.currentView);
 }
@@ -238,6 +238,7 @@ async function runLive(sport) {
         PLAYERS[sport] = buildLivePlayers(sport, entries, r?.ranks, r?.positions, PLAYERS[sport]);
         if (!wasEmpty) refreshLiveView(sport);
         await loadSeasonStats(sport);
+        await fillMissingStats(sport).catch(e => console.warn('[StatVault] extra stats', e.message));
         LIVE_STATUS[sport] = { state: 'live', at: Date.now(), season: PLAYERS[sport].find(p => p.liveSeason)?.liveSeason };
         saveLive(sport);
         refreshLiveView(sport, wasEmpty && sport === State.currentSport);

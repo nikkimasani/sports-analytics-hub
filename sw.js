@@ -1,6 +1,6 @@
-const CACHE_VERSION = 'statvault-v8';
-const STATIC_CACHE = 'statvault-static-v7';
-const DATA_CACHE = 'statvault-data-v7';
+const CACHE_VERSION = 'statvault-v9';
+const STATIC_CACHE = 'statvault-static-v8';
+const DATA_CACHE = 'statvault-data-v8';
 
 // App shell — always cached for offline use
 const APP_SHELL = [
@@ -9,6 +9,9 @@ const APP_SHELL = [
     '/styles.css',
     '/players.js',
     '/live-data.js',
+    '/forecast.js',
+    '/past-stars.js',
+    '/ask.js',
     '/manifest.json',
     'https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap'
 ];

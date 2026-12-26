@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#0B1622">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=9">
     <style>
 /* Inline overrides only — main CSS in styles.css */
     </style>
@@ -42,7 +42,7 @@
                 </div>
                 <div class="header-search">
                     <span class="search-icon">🔍</span>
-                    <input type="text" placeholder="Search players, teams, stats..." id="globalSearch" oninput="handleGlobalSearch(this.value)" autocomplete="off">
+                    <input type="text" placeholder="Ask or search…" id="globalSearch" onkeydown="if(event.key==='Enter'&&this.value.trim()){askQuestion(this.value);document.getElementById('searchDropdown').style.display='none';this.blur();}" oninput="handleGlobalSearch(this.value)" autocomplete="off">
                     <div id="searchDropdown" style="display:none;position:absolute;top:100%;left:0;right:0;background:var(--bg-card);border:1px solid var(--border);border-radius:0 0 var(--radius) var(--radius);max-height:320px;overflow-y:auto;z-index:300;box-shadow:var(--shadow-lg);"></div>
                 </div>
                 <button onclick="toggleTheme()" title="Toggle light/dark theme" style="font-size:1.2rem;padding:6px 10px;border-radius:var(--radius);background:var(--bg-card);border:1px solid var(--border);cursor:pointer;color:var(--text-primary);" id="themeToggleBtn">🌙</button>
@@ -63,6 +63,9 @@
                 <button type="button" class="sidebar-section-title" onclick="showView('dashboard')">Dashboard</button>
                 <div class="sidebar-item active" onclick="showView('dashboard')" data-view="dashboard">
                     <span class="icon">📊</span> Overview
+                </div>
+                <div class="sidebar-item" onclick="showView('ask')" data-view="ask">
+                    <span class="icon">🔎</span> Ask StatVault
                 </div>
                 <div class="sidebar-item" onclick="showView('news')" data-view="news">
                     <span class="icon">📰</span> News Feed
@@ -239,16 +242,25 @@
                     <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:0;">Dashboard</h2>
                     <button class="btn btn-sm btn-secondary" onclick="resetDashboardWidgets()" title="Reset widget order">↻ Reset Layout</button>
                 </div>
-                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Your sports analytics command center — drag widgets to reorder</p>
+                <div id="homeAsk"></div>
 
                 <div id="dashLiveStatus" style="font-size:0.78rem;color:var(--text-muted);margin-bottom:12px;"></div>
                 <div class="card-grid card-grid-4" style="margin-bottom:24px;" id="dashboardStats">
                     <!-- Populated by JS -->
                 </div>
 
+                <div id="homeBig"></div>
+
                 <div id="dashWidgetContainer" style="display:flex;flex-direction:column;gap:20px;">
                     <!-- Widgets populated by renderDashboard() -->
                 </div>
+            </div>
+
+            <!-- ============ ASK VIEW ============ -->
+            <div class="view" id="view-ask">
+                <h2 class="ask-title">Ask StatVault</h2>
+                <div id="askBox"></div>
+                <div id="askAnswer" aria-live="polite"></div>
             </div>
 
             <!-- ============ LIVE SCORES VIEW ============ -->
@@ -718,22 +730,20 @@
             <!-- ============ PROJECTIONS VIEW ============ -->
             <div class="view" id="view-projections">
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Projection Models</h2>
-                <p style="color:var(--text-muted);margin-bottom:8px;font-size:0.9rem;">Pace-adjusted season stat projections with floor/ceiling distributions</p>
+                <p style="color:var(--text-muted);margin-bottom:8px;font-size:0.9rem;">ESPN’s published player projections next to what each player has really done</p>
                 <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;align-items:end;">
                     <div class="form-group"><label class="form-label">Position</label>
                         <select class="form-select" id="projPos" onchange="renderProjections()">
                             <option value="all">All Positions</option>
                         </select>
                     </div>
-                    <div class="form-group"><label class="form-label">Games Remaining</label>
-                        <input type="number" class="form-input" id="projGamesLeft" value="" style="width:90px;" onchange="renderProjections()">
-                    </div>
                     <div class="form-group"><label class="form-label">Sort By</label>
                         <select class="form-select" id="projSort" onchange="renderProjections()">
-                            <option value="projected">Projected Value</option>
-                            <option value="upside">Upside (Ceiling)</option>
-                            <option value="safe">Safety (Floor)</option>
-                            <option value="variance">Variance</option>
+                            <option value="projected">Rest of season</option>
+                            <option value="pergame">Per game</option>
+                            <option value="week">This week (NFL)</option>
+                            <option value="beating">Beating projection</option>
+                            <option value="behind">Behind projection</option>
                         </select>
                     </div>
                 </div>
@@ -789,26 +799,20 @@
 
             <!-- ============ PLAYOFF ODDS VIEW ============ -->
             <div class="view" id="view-playoff-odds">
-                <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Playoff Probability Calculator</h2>
-                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Monte Carlo simulation of remaining season — 10,000 iterations</p>
-                <div style="margin-bottom:20px;">
-                    <button class="btn btn-primary" onclick="runPlayoffSim()">Run Simulation</button>
-                </div>
+                <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Playoff Odds</h2>
+                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Chances to make the playoffs, win the division and win it all</p>
                 <div id="playoffOddsContainer"></div>
             </div>
 
             <!-- ============ DFS OPTIMIZER VIEW ============ -->
             <div class="view" id="view-dfs-optimizer">
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">DFS Lineup Optimizer</h2>
-                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Build optimal DraftKings/FanDuel lineups under salary cap</p>
+                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">The best lineup under the cap, from real DraftKings slates and salaries</p>
                 <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;align-items:end;">
-                    <div class="form-group"><label class="form-label">Platform</label>
-                        <select class="form-select" id="dfsPlatform"><option value="dk">DraftKings</option><option value="fd">FanDuel</option></select>
+                    <div class="form-group" style="min-width:0;max-width:100%;"><label class="form-label">DraftKings slate</label>
+                        <select class="form-select" id="dfsSlate" style="max-width:100%;"></select>
                     </div>
-                    <div class="form-group"><label class="form-label">Budget</label>
-                        <input type="number" class="form-input" id="dfsBudget" value="50000" style="width:120px;">
-                    </div>
-                    <button class="btn btn-primary" onclick="runDFSOptimizer()">Optimize Lineup</button>
+                    <button class="btn btn-primary" onclick="runDFSOptimizer()">Build lineup</button>
                 </div>
                 <div id="dfsContainer"></div>
             </div>
@@ -882,7 +886,7 @@
             <!-- ============ SEASON SIMULATOR ============ -->
             <div class="view" id="view-season-sim">
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Season Simulator</h2>
-                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Monte Carlo simulation of remaining season — playoff odds, win totals, seeding</p>
+                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Plays out every game left on the real schedule, thousands of times</p>
                 <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:end;">
                     <div class="form-group"><label class="form-label">Sport</label>
                         <select class="form-select" id="simSport" onchange="renderSeasonSim()">
@@ -961,11 +965,11 @@
             <!-- ============ WIN PROBABILITY ============ -->
             <div class="view" id="view-win-probability">
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Win Probability Charts</h2>
-                <p style="color:var(--text-muted);margin-bottom:8px;font-size:0.9rem;">Real game win probability curves from ESPN play-by-play data, or simulate matchups</p>
+                <p style="color:var(--text-muted);margin-bottom:8px;font-size:0.9rem;">Win probability from ESPN play-by-play, or any matchup you pick</p>
                 <!-- Mode tabs -->
                 <div style="display:flex;gap:4px;margin-bottom:20px;">
                     <button class="btn wp-mode-tab active" data-mode="live" onclick="setWpMode('live')" style="font-size:0.82rem;">Live &amp; Recent Games</button>
-                    <button class="btn wp-mode-tab" data-mode="simulate" onclick="setWpMode('simulate')" style="font-size:0.82rem;">Simulate Matchup</button>
+                    <button class="btn wp-mode-tab" data-mode="simulate" onclick="setWpMode('simulate')" style="font-size:0.82rem;">Any Matchup</button>
                 </div>
                 <!-- LIVE MODE -->
                 <div id="wpLiveMode">
@@ -996,7 +1000,7 @@
                         <div class="form-group"><label class="form-label">Away Team</label>
                             <select class="form-select" id="wpAway" style="width:180px;"></select>
                         </div>
-                        <button class="btn btn-primary" onclick="renderWinProb()">Simulate</button>
+                        <button class="btn btn-primary" onclick="renderWinProb()">Show chances</button>
                     </div>
                     <div id="wpDisplay"></div>
                 </div>
@@ -1060,7 +1064,7 @@
             <!-- ============ PROP ANALYZER ============ -->
             <div class="view" id="view-prop-analyzer">
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Prop Bet Analyzer</h2>
-                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Analyze player props against historical averages to find value</p>
+                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Check a line against a player’s real games</p>
                 <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:end;">
                     <div class="form-group"><label class="form-label">Sport</label>
                         <select class="form-select" id="propSport" onchange="updatePropPlayers()">
@@ -1084,7 +1088,7 @@
             <!-- ============ POWER RANKINGS ============ -->
             <div class="view" id="view-power-rankings">
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">League Power Rankings</h2>
-                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Composite power rankings using Elo, SOS, recent form, and net rating</p>
+                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">How many points better than average each team is</p>
                 <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:end;">
                     <div class="form-group"><label class="form-label">Sport</label>
                         <select class="form-select" id="prSport" onchange="renderPowerRankings()">
@@ -1105,6 +1109,9 @@
 
     <script src="players.js"></script>
     <script src="live-data.js"></script>
+    <script src="forecast.js"></script>
+    <script src="past-stars.js"></script>
+    <script src="ask.js"></script>
     <script>
 /* ============================================================
    APP STATE
@@ -1243,6 +1250,7 @@ function initView(viewId) {
     const sport = State.currentSport;
     switch (viewId) {
         case 'dashboard': renderDashboard(); break;
+        case 'ask': renderAskView(); break;
         case 'players': renderPlayerStats(); break;
         case 'teams': renderTeamStats(); break;
         case 'compare': renderCompare(); break;
@@ -1319,20 +1327,7 @@ function renderDashboard() {
     updateLiveStatsStatus();
     const config = SPORT_CONFIG[sport];
 
-    // Stat tiles
-    const statsHtml = [
-        // Only players with real stats count — roster-only imports (no stats yet) would drag the average toward 0
-        { label: 'Players Tracked', value: rated.length, cssClass: sport },
-        { label: 'Avg Fantasy Pts', value: ranked.length ? (ranked.reduce((s, p) => s + p.fantasyPts, 0) / ranked.length).toFixed(1) : '0', cssClass: sport },
-        { label: 'Top Performer', value: ranked[0]?.name?.replace(/ (Jr\.|Sr\.|II|III|IV)$/, '').split(' ').pop() || '—', cssClass: sport },
-        { label: 'Models Available', value: MODELS.filter(m => m.sport === 'all' || m.sport === sport).length, cssClass: sport },
-    ].map(s => `
-        <div class="stat-tile ${s.cssClass}">
-            <div class="label">${s.label}</div>
-            <div class="value">${s.value}</div>
-        </div>
-    `).join('');
-    document.getElementById('dashboardStats').innerHTML = statsHtml;
+    renderHome(sport);
 
     // Get widget order (saved or default)
     const savedOrder = getDashWidgetOrder();
@@ -3834,198 +3829,6 @@ function analyzeTrade() {
 /* ============================================================
    PROJECTIONS
    ============================================================ */
-function renderProjections() {
-    const sport = State.currentSport;
-    const config = SPORT_CONFIG[sport];
-    const allPlayers = PLAYERS[sport] || [];
-
-    // Populate position filter
-    const posSelect = document.getElementById('projPos');
-    const currentPos = posSelect.value;
-    if (posSelect.options.length <= 1) {
-        posSelect.innerHTML = '<option value="all">All Positions</option>' +
-            config.positions.map(p => `<option value="${p}">${p}</option>`).join('');
-    }
-
-    // Set default games remaining per sport
-    const gamesInput = document.getElementById('projGamesLeft');
-    if (!gamesInput.value) {
-        gamesInput.value = sport === 'nba' ? 82 : sport === 'nfl' ? 17 : sport === 'mlb' ? 162 : 12;
-    }
-    const gamesLeft = parseInt(gamesInput.value) || 1;
-    const sortBy = document.getElementById('projSort').value;
-
-    // Filter by position
-    let players = currentPos === 'all' ? [...allPlayers] : allPlayers.filter(p => p.pos === currentPos);
-
-    // Pace-adjusted projection model
-    const projStatKeys = sport === 'nba'
-        ? [{k:'ppg',l:'PPG',season:true},{k:'rpg',l:'RPG',season:true},{k:'apg',l:'APG',season:true},{k:'spg',l:'STL',season:true},{k:'bpg',l:'BLK',season:true},{k:'fg',l:'FG%',pct:true},{k:'ft',l:'FT%',pct:true},{k:'per',l:'PER',season:true},{k:'fantasyPts',l:'FPTS',season:true}]
-        : sport === 'nfl'
-        ? [{k:'passYds',l:'Pass Yds',season:true},{k:'passTd',l:'Pass TD',season:true},{k:'rushYds',l:'Rush Yds',season:true},{k:'recYds',l:'Rec Yds',season:true},{k:'td',l:'TD',season:true},{k:'fantasyPts',l:'FPTS',season:true}]
-        : sport === 'mlb'
-        ? [{k:'avg',l:'AVG',pct:true},{k:'hr',l:'HR',season:true},{k:'rbi',l:'RBI',season:true},{k:'r',l:'Runs',season:true},{k:'sb',l:'SB',season:true},{k:'ops',l:'OPS',pct:true},{k:'war',l:'WAR',season:true}]
-        : [{k:'fantasyPts',l:'FPTS',season:true}];
-
-    // Calculate projections per player
-    const projected = players.map(p => {
-        const fpts = p.fantasyPts || 0;
-        // Regression factor: top players regress toward mean more
-        const leagueAvg = allPlayers.reduce((s, pl) => s + (pl.fantasyPts || 0), 0) / Math.max(allPlayers.length, 1);
-        const regressionFactor = 0.15; // 15% regression to mean
-        const adjustedPerGame = fpts * (1 - regressionFactor) + leagueAvg * regressionFactor;
-
-        // Variance based on position volatility
-        const posVolatility = { QB: 0.12, RB: 0.18, WR: 0.20, TE: 0.22, K: 0.25, DEF: 0.28,
-            PG: 0.14, SG: 0.16, SF: 0.15, PF: 0.14, C: 0.13,
-            SP: 0.20, RP: 0.30, C: 0.16, '1B': 0.18, '2B': 0.17, '3B': 0.18, SS: 0.17, RF: 0.19, CF: 0.18, LF: 0.19, DH: 0.20 };
-        const vol = posVolatility[p.pos] || 0.18;
-
-        const projTotal = adjustedPerGame * gamesLeft;
-        const floor = adjustedPerGame * (1 - vol * 1.5) * gamesLeft;
-        const ceiling = adjustedPerGame * (1 + vol * 1.5) * gamesLeft;
-        const variance = (ceiling - floor) / projTotal;
-        const confidence = Math.max(40, Math.min(95, 85 - variance * 60));
-
-        // Per-stat projections
-        const statProj = {};
-        for (const s of projStatKeys) {
-            const val = p[s.k] || 0;
-            if (s.pct) {
-                statProj[s.k] = { proj: val, floor: val * 0.92, ceiling: val * 1.06 };
-            } else {
-                const sAdj = val * (1 - regressionFactor * 0.5) + (allPlayers.reduce((sum, pl) => sum + (pl[s.k] || 0), 0) / Math.max(allPlayers.length, 1)) * regressionFactor * 0.5;
-                statProj[s.k] = {
-                    proj: sAdj * gamesLeft,
-                    floor: sAdj * (1 - vol) * gamesLeft,
-                    ceiling: sAdj * (1 + vol) * gamesLeft,
-                    perGame: sAdj
-                };
-            }
-        }
-
-        return { ...p, projTotal, floor, ceiling, variance, confidence, adjustedPerGame, statProj };
-    });
-
-    // Sort
-    if (sortBy === 'upside') projected.sort((a, b) => b.ceiling - a.ceiling);
-    else if (sortBy === 'safe') projected.sort((a, b) => b.floor - a.floor);
-    else if (sortBy === 'variance') projected.sort((a, b) => b.variance - a.variance);
-    else projected.sort((a, b) => b.projTotal - a.projTotal);
-
-    const top50 = projected.slice(0, 50);
-
-    // Distribution chart for top 5
-    const top5 = projected.slice(0, 5);
-    const maxCeiling = Math.max(...top5.map(p => p.ceiling));
-    const distBars = top5.map(p => {
-        const floorPct = (p.floor / maxCeiling) * 100;
-        const projPct = (p.projTotal / maxCeiling) * 100;
-        const ceilPct = (p.ceiling / maxCeiling) * 100;
-        return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-            <div style="width:100px;font-size:0.8rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${p.name}">${p.name}</div>
-            <div style="flex:1;position:relative;height:24px;background:var(--bg-input);border-radius:6px;overflow:hidden;">
-                <div style="position:absolute;left:${floorPct}%;width:${ceilPct - floorPct}%;height:100%;background:rgba(99,102,241,0.12);border-radius:6px;"></div>
-                <div style="position:absolute;left:${floorPct}%;width:${projPct - floorPct}%;height:100%;background:rgba(99,102,241,0.3);border-radius:6px 0 0 6px;"></div>
-                <div style="position:absolute;left:${projPct - 0.5}%;width:3px;height:100%;background:var(--accent);border-radius:2px;"></div>
-                <div style="position:absolute;left:${floorPct}%;top:50%;transform:translateY(-50%);font-size:0.62rem;font-family:var(--font-mono);color:var(--text-muted);padding-left:4px;">${p.floor.toFixed(0)}</div>
-                <div style="position:absolute;right:${100 - ceilPct}%;top:50%;transform:translateY(-50%);font-size:0.62rem;font-family:var(--font-mono);color:var(--text-muted);padding-right:4px;text-align:right;">${p.ceiling.toFixed(0)}</div>
-            </div>
-            <div style="width:55px;text-align:right;font-family:var(--font-mono);font-weight:800;font-size:0.85rem;color:var(--accent);">${p.projTotal.toFixed(0)}</div>
-        </div>`;
-    }).join('');
-
-    // Stat projection columns (show top 3 stats)
-    const showStats = projStatKeys.slice(0, sport === 'nba' ? 5 : sport === 'nfl' ? 4 : 5);
-
-    const tableRows = top50.map((p, i) => {
-        const confColor = p.confidence > 75 ? 'var(--success)' : p.confidence > 55 ? 'var(--warning)' : 'var(--danger)';
-        const varLabel = p.variance < 0.3 ? 'Low' : p.variance < 0.5 ? 'Med' : 'High';
-        const varColor = p.variance < 0.3 ? 'var(--success)' : p.variance < 0.5 ? 'var(--warning)' : 'var(--danger)';
-
-        const statCells = showStats.map(s => {
-            const sp = p.statProj[s.k];
-            if (!sp) return '<td>—</td>';
-            if (s.pct) return `<td style="font-family:var(--font-mono);font-size:0.82rem;" title="Floor: ${sp.floor.toFixed(3)} | Ceiling: ${sp.ceiling.toFixed(3)}">${sp.proj.toFixed(3)}</td>`;
-            return `<td style="font-family:var(--font-mono);font-size:0.82rem;" title="Floor: ${sp.floor.toFixed(0)} | Ceiling: ${sp.ceiling.toFixed(0)}"><span style="font-weight:700;">${sp.proj.toFixed(0)}</span><span style="font-size:0.68rem;color:var(--text-muted);"> (${sp.perGame.toFixed(1)}/g)</span></td>`;
-        }).join('');
-
-        // Mini range bar
-        const rangePct = maxCeiling > 0 ? (p.projTotal / maxCeiling) * 100 : 0;
-
-        return `<tr class="proj-row">
-            <td class="rank">${i + 1}</td>
-            <td style="font-weight:600;"><div style="display:flex;align-items:center;gap:8px;">${playerAvatarHtml(p, 26)}${p.name}</div></td>
-            <td>${p.team}</td>
-            <td><span class="position-tag">${p.pos}</span></td>
-            <td style="font-weight:800;color:var(--accent);font-family:var(--font-mono);">${p.projTotal.toFixed(0)}</td>
-            <td style="color:var(--text-muted);font-family:var(--font-mono);font-size:0.82rem;">${p.adjustedPerGame.toFixed(1)}</td>
-            <td style="font-family:var(--font-mono);font-size:0.82rem;"><span style="color:var(--danger);">${p.floor.toFixed(0)}</span><span style="color:var(--text-muted);"> — </span><span style="color:var(--success);">${p.ceiling.toFixed(0)}</span></td>
-            ${statCells}
-            <td><span style="font-size:0.72rem;font-weight:700;color:${varColor};font-family:var(--font-mono);">${varLabel}</span></td>
-            <td>
-                <div style="display:flex;align-items:center;gap:4px;">
-                    <div style="flex:1;height:5px;background:var(--bg-input);border-radius:3px;overflow:hidden;min-width:40px;">
-                        <div style="height:100%;width:${p.confidence}%;background:${confColor};border-radius:3px;"></div>
-                    </div>
-                    <span style="font-size:0.68rem;font-family:var(--font-mono);color:var(--text-muted);width:28px;">${p.confidence.toFixed(0)}%</span>
-                </div>
-            </td>
-        </tr>`;
-    }).join('');
-
-    document.getElementById('projectionsContainer').innerHTML = `
-    <!-- Distribution Chart -->
-    <div class="card" style="padding:20px;margin-bottom:20px;">
-        <div class="card-title" style="margin-bottom:4px;">Projection Distribution — Top 5</div>
-        <p style="font-size:0.75rem;color:var(--text-muted);margin-bottom:14px;">Floor–Ceiling range with projected value (solid line). Hover stat cells for ranges.</p>
-        ${distBars}
-        <div style="display:flex;gap:16px;margin-top:10px;font-size:0.68rem;color:var(--text-muted);">
-            <span><span style="display:inline-block;width:10px;height:10px;background:rgba(99,102,241,0.3);border-radius:2px;vertical-align:middle;margin-right:3px;"></span> Likely range</span>
-            <span><span style="display:inline-block;width:10px;height:10px;background:rgba(99,102,241,0.12);border-radius:2px;vertical-align:middle;margin-right:3px;"></span> Extended range</span>
-            <span><span style="display:inline-block;width:3px;height:10px;background:var(--accent);border-radius:1px;vertical-align:middle;margin-right:3px;"></span> Projection</span>
-        </div>
-    </div>
-
-    <!-- Model Info -->
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px;">
-        <div class="card" style="padding:14px;text-align:center;">
-            <div style="font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;font-weight:600;">Games Projected</div>
-            <div style="font-size:1.4rem;font-weight:900;font-family:var(--font-mono);">${gamesLeft}</div>
-        </div>
-        <div class="card" style="padding:14px;text-align:center;">
-            <div style="font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;font-weight:600;">Players</div>
-            <div style="font-size:1.4rem;font-weight:900;font-family:var(--font-mono);">${projected.length}</div>
-        </div>
-        <div class="card" style="padding:14px;text-align:center;">
-            <div style="font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;font-weight:600;">Regression Factor</div>
-            <div style="font-size:1.4rem;font-weight:900;font-family:var(--font-mono);">15%</div>
-        </div>
-        <div class="card" style="padding:14px;text-align:center;">
-            <div style="font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;font-weight:600;">Model</div>
-            <div style="font-size:0.9rem;font-weight:800;">Pace-Adj + Regressed</div>
-        </div>
-    </div>
-
-    <!-- Projections Table -->
-    <div class="card" style="padding:0;overflow:hidden;">
-        <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
-            <div class="card-title" style="margin:0;">Season Projections</div>
-            <span class="badge badge-${sport}">${config.label}</span>
-        </div>
-        <div style="overflow-x:auto;">
-            <table class="data-table" style="font-size:0.84rem;">
-                <thead><tr>
-                    <th>#</th><th>Player</th><th>Team</th><th>Pos</th>
-                    <th>Proj Total</th><th>Per Game</th><th>Floor–Ceiling</th>
-                    ${showStats.map(s => `<th>${s.l}</th>`).join('')}
-                    <th>Var</th><th>Conf</th>
-                </tr></thead>
-                <tbody>${tableRows}</tbody>
-            </table>
-        </div>
-    </div>`;
-}
 
 /* ============================================================
    BETTING MODELS
@@ -4519,7 +4322,7 @@ function handleGlobalSearch(query) {
     const results = [];
     Object.entries(PLAYERS).forEach(([sport, players]) => {
         players.forEach(p => {
-            if (p.name.toLowerCase().includes(q) || p.team.toLowerCase().includes(q) || (p.position && p.position.toLowerCase().includes(q))) {
+            if (p.name.toLowerCase().includes(q) || p.team.toLowerCase().includes(q) || p.pos?.toLowerCase() === q) {
                 results.push({ ...p, sport });
             }
         });
@@ -4537,7 +4340,7 @@ function handleGlobalSearch(query) {
             ${playerAvatarHtml(p, 30)}
             <div style="flex:1;min-width:0;">
                 <div style="font-weight:600;font-size:0.88rem;">${p.name}</div>
-                <div style="font-size:0.75rem;color:var(--text-muted);">${p.team} — ${p.position}</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">${svEsc(p.team)} · ${svEsc(p.pos)}</div>
             </div>
             <span style="font-size:0.65rem;padding:2px 7px;border-radius:10px;background:${sportColor};color:#fff;font-weight:600;">${p.sport.toUpperCase()}</span>
         </div>`;
@@ -6771,15 +6574,6 @@ function renderH2H() {
 /* ============================================================
    FEATURE 2: SEASON SIMULATOR (Monte Carlo)
    ============================================================ */
-function renderSeasonSim() {
-    const sport = document.getElementById('simSport').value;
-    const display = document.getElementById('simDisplay');
-    const teams = getTeamsForSport(sport);
-    display.innerHTML = `<div class="card"><div class="card-title">Ready to Simulate</div>
-        <p style="color:var(--text-muted);margin-bottom:12px;">${teams.length} teams loaded for ${sport.toUpperCase()}. Click "Run Simulation" to project the season using Monte Carlo methods.</p>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;">${teams.map(t => `<div style="padding:8px;background:var(--bg-input);border-radius:6px;text-align:center;font-family:var(--font-mono);font-size:0.82rem;font-weight:600;">${t}</div>`).join('')}</div>
-    </div>`;
-}
 
 function getTeamsForSport(sport) {
     const teamSet = new Set();
@@ -6787,151 +6581,6 @@ function getTeamsForSport(sport) {
     return [...teamSet].sort();
 }
 
-async function runSeasonSim() {
-    const sport = document.getElementById('simSport').value;
-    const simCount = parseInt(document.getElementById('simCount').value);
-    const display = document.getElementById('simDisplay');
-    const teams = getTeamsForSport(sport);
-    if (teams.length < 4) { display.innerHTML = '<div class="empty-state"><div class="icon">&#x26A0;&#xFE0F;</div><div class="title">Not enough teams</div></div>'; return; }
-
-    display.innerHTML = '<div class="card" style="text-align:center;padding:40px;"><div style="font-size:1.5rem;animation:pulse 1s infinite;">⏳</div><div style="margin-top:8px;color:var(--text-muted);">Fetching schedule & running simulations...</div></div>';
-
-    // Assign base strength from player talent
-    const teamStrength = {};
-    teams.forEach(t => {
-        const roster = (PLAYERS[sport] || []).filter(p => p.team === t);
-        teamStrength[t] = roster.reduce((s, p) => s + (p.fantasyPts || 0), 0) / Math.max(roster.length, 1);
-    });
-
-    // Try to fetch real schedule from ESPN scoreboard
-    let schedule = [];
-    let scheduleSource = 'Random';
-    try {
-        const sportMap = { nba: { sport: 'basketball', league: 'nba' }, nfl: { sport: 'football', league: 'nfl' }, mlb: { sport: 'baseball', league: 'mlb' } };
-        const m = sportMap[sport];
-        if (m) {
-            const res = await fetch(`/api/espn?sport=${m.sport}&league=${m.league}&endpoint=scoreboard`);
-            const data = await res.json();
-            const events = data.events || [];
-            // Parse matchups — completed games have scores, upcoming are future
-            for (const ev of events) {
-                const comps = ev.competitions?.[0];
-                if (!comps) continue;
-                const t1 = comps.competitors?.[0];
-                const t2 = comps.competitors?.[1];
-                if (!t1 || !t2) continue;
-                const abbr1 = t1.team?.abbreviation || '';
-                const abbr2 = t2.team?.abbreviation || '';
-                const completed = ev.status?.type?.completed || false;
-                const winner = completed ? (parseInt(t1.score) > parseInt(t2.score) ? abbr1 : abbr2) : null;
-                schedule.push({ home: abbr1, away: abbr2, completed, winner });
-            }
-            if (schedule.length > 0) scheduleSource = 'ESPN';
-        }
-    } catch(e) { /* fall back to random matchups */ }
-
-    // Build a mapping from ESPN abbreviations to our team abbreviations
-    const espnToLocal = {};
-    if (schedule.length > 0) {
-        const espnAbbrs = new Set(schedule.flatMap(g => [g.home, g.away]));
-        for (const ea of espnAbbrs) {
-            const match = teams.find(t => t === ea || t.toUpperCase() === ea.toUpperCase());
-            if (match) espnToLocal[ea] = match;
-        }
-    }
-
-    const gamesPerSeason = sport === 'nba' ? 82 : sport === 'nfl' ? 17 : 162;
-    const playoffSpots = sport === 'nba' ? 8 : sport === 'nfl' ? 7 : 6;
-    const results = {};
-    teams.forEach(t => results[t] = { totalWins: 0, playoffCount: 0, champCount: 0, winDist: [] });
-
-    for (let sim = 0; sim < simCount; sim++) {
-        const wins = {};
-        teams.forEach(t => wins[t] = 0);
-
-        // Credit completed real games
-        if (scheduleSource === 'ESPN') {
-            for (const g of schedule) {
-                const home = espnToLocal[g.home];
-                const away = espnToLocal[g.away];
-                if (!home || !away || home === away) continue;
-                if (g.completed && g.winner) {
-                    const w = espnToLocal[g.winner];
-                    if (w && wins[w] !== undefined) wins[w]++;
-                } else {
-                    // Simulate unplayed game using team strength
-                    const sA = (teamStrength[home] || 10) + (Math.random() - 0.5) * 15;
-                    const sB = (teamStrength[away] || 10) + (Math.random() - 0.5) * 15;
-                    if (sA > sB) wins[home]++; else wins[away]++;
-                }
-            }
-        }
-
-        // Fill remaining games with strength-based matchups
-        const totalGamesNeeded = Math.floor(gamesPerSeason * teams.length / 2);
-        const gamesPlayed = Object.values(wins).reduce((s, w) => s + w, 0) / 2;
-        const remaining = Math.max(0, totalGamesNeeded - gamesPlayed);
-        for (let g = 0; g < remaining; g++) {
-            const tA = teams[Math.floor(Math.random() * teams.length)];
-            let tB = teams[Math.floor(Math.random() * teams.length)];
-            while (tB === tA) tB = teams[Math.floor(Math.random() * teams.length)];
-            const sA = (teamStrength[tA] || 10) + (Math.random() - 0.5) * 20;
-            const sB = (teamStrength[tB] || 10) + (Math.random() - 0.5) * 20;
-            if (sA > sB) wins[tA]++; else wins[tB]++;
-        }
-        // Normalize to games per season
-        const maxW = Math.max(...Object.values(wins));
-        const scale = maxW > 0 ? gamesPerSeason / maxW : 1;
-        teams.forEach(t => {
-            const w = Math.round(wins[t] * scale);
-            results[t].totalWins += w;
-            results[t].winDist.push(w);
-        });
-        // Determine playoffs
-        const sorted = [...teams].sort((a, b) => wins[b] - wins[a]);
-        sorted.slice(0, playoffSpots).forEach(t => results[t].playoffCount++);
-        results[sorted[0]].champCount++;
-    }
-
-    const rows = teams.map(t => {
-        const r = results[t];
-        const avgW = (r.totalWins / simCount).toFixed(1);
-        const avgL = (gamesPerSeason - r.totalWins / simCount).toFixed(1);
-        const playoffPct = ((r.playoffCount / simCount) * 100).toFixed(1);
-        const champPct = ((r.champCount / simCount) * 100).toFixed(1);
-        return { team: t, avgW, avgL, playoffPct: parseFloat(playoffPct), champPct: parseFloat(champPct) };
-    }).sort((a, b) => b.playoffPct - a.playoffPct);
-
-    const realGames = schedule.filter(g => g.completed).length;
-    const upcomingGames = schedule.filter(g => !g.completed).length;
-
-    display.innerHTML = `<div class="card">
-        <div class="card-title">Simulation Results (${simCount.toLocaleString()} seasons) <span style="font-size:0.7rem;font-weight:400;color:var(--text-muted);margin-left:8px;">${scheduleSource === 'ESPN' ? `✓ ESPN Schedule (${realGames} played, ${upcomingGames} upcoming)` : '~ Random Matchups'}</span></div>
-        <div style="overflow-x:auto;">
-            <table style="width:100%;border-collapse:collapse;font-size:0.87rem;">
-                <thead><tr style="border-bottom:2px solid var(--border);">
-                    <th style="padding:8px 12px;text-align:left;color:var(--text-muted);font-size:0.72rem;text-transform:uppercase;">Team</th>
-                    <th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;">Avg W</th>
-                    <th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;">Avg L</th>
-                    <th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;">Playoff %</th>
-                    <th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;">Title %</th>
-                    <th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;">Odds Bar</th>
-                </tr></thead>
-                <tbody>${rows.map((r, i) => `<tr style="border-bottom:1px solid var(--border);${i < playoffSpots ? 'background:rgba(99,102,241,0.04);' : ''}">
-                    <td style="padding:8px 12px;font-weight:700;">${r.team}</td>
-                    <td style="padding:8px 10px;text-align:center;font-family:var(--font-mono);">${r.avgW}</td>
-                    <td style="padding:8px 10px;text-align:center;font-family:var(--font-mono);">${r.avgL}</td>
-                    <td style="padding:8px 10px;text-align:center;font-family:var(--font-mono);font-weight:700;color:${r.playoffPct > 50 ? 'var(--success)' : r.playoffPct > 20 ? 'var(--warning)' : 'var(--danger)'};">${r.playoffPct}%</td>
-                    <td style="padding:8px 10px;text-align:center;font-family:var(--font-mono);font-weight:700;">${r.champPct}%</td>
-                    <td style="padding:8px 10px;"><div style="background:var(--bg-input);border-radius:4px;height:14px;overflow:hidden;"><div style="height:100%;width:${Math.min(r.playoffPct, 100)}%;background:linear-gradient(90deg,var(--accent),var(--success));border-radius:4px;"></div></div></td>
-                </tr>`).join('')}</tbody>
-            </table>
-        </div>
-        <div style="margin-top:12px;padding:8px 12px;background:var(--bg-input);border-radius:6px;font-size:0.78rem;color:var(--text-muted);">
-            ${scheduleSource === 'ESPN' ? `Uses real ESPN schedule data: ${realGames} completed game results are locked in, ${upcomingGames} upcoming games simulated using team strength ratings.` : 'Simulation uses roster talent (fantasy points) as base team strength with randomized variance.'} Shaded rows = projected playoff teams (top ${playoffSpots}).
-        </div>
-    </div>`;
-}
 
 /* ============================================================
    FEATURE 3: INJURY IMPACT DASHBOARD
@@ -7292,13 +6941,6 @@ function setWpMode(mode) {
     else initWinProb();
 }
 
-function initWinProb() {
-    const sport = document.getElementById('wpSport').value;
-    const teams = getTeamsForSport(sport);
-    const opts = teams.map(t => `<option value="${t}">${t}</option>`).join('');
-    document.getElementById('wpHome').innerHTML = opts;
-    document.getElementById('wpAway').innerHTML = teams.length > 1 ? teams.map((t, i) => `<option value="${t}" ${i === 1 ? 'selected' : ''}>${t}</option>`).join('') : opts;
-}
 
 async function loadWpGames() {
     const sport = document.getElementById('wpLiveSport').value;
@@ -7409,20 +7051,7 @@ function renderWpFromSummary(data, game, sport) {
             const linescores = homeTeam?.linescores || [];
             const awayLinescores = awayTeam?.linescores || [];
 
-            wpData = [{ homeWp: 50, playText: 'Start', period: 0 }];
-            let cumHome = 0, cumAway = 0;
-            const periods = Math.max(linescores.length, awayLinescores.length);
-            for (let i = 0; i < periods; i++) {
-                cumHome += parseInt(linescores[i]?.value || linescores[i]?.displayValue || 0);
-                cumAway += parseInt(awayLinescores[i]?.value || awayLinescores[i]?.displayValue || 0);
-                const diff = cumHome - cumAway;
-                const totalPts = Math.max(cumHome + cumAway, 1);
-                const wp = 50 + (diff / Math.max(totalPts, 1)) * 35 + (diff > 0 ? 3 : diff < 0 ? -3 : 0);
-                wpData.push({ homeWp: Math.max(2, Math.min(98, wp)), playText: `End of ${sport === 'mlb' ? 'Inning' : 'Q'}${i + 1}`, period: i + 1 });
-            }
-            // Final
-            const finalWp = hScore > aScore ? 95 + Math.random() * 4 : hScore < aScore ? 1 + Math.random() * 4 : 50;
-            wpData.push({ homeWp: finalWp, playText: 'Final', period: periods + 1 });
+            wpData = []; // ESPN has no win probability for this game, so say so instead of drawing a guess
         }
     }
 
@@ -7644,109 +7273,6 @@ function renderWpFromSummary(data, game, sport) {
     }
 }
 
-function renderWinProb() {
-    const sport = document.getElementById('wpSport').value;
-    const home = document.getElementById('wpHome').value;
-    const away = document.getElementById('wpAway').value;
-    const display = document.getElementById('wpDisplay');
-    if (home === away) { display.innerHTML = '<div class="empty-state"><div class="icon">&#x26A0;&#xFE0F;</div><div class="title">Select different teams</div></div>'; return; }
-
-    const homeRoster = (PLAYERS[sport] || []).filter(p => p.team === home);
-    const awayRoster = (PLAYERS[sport] || []).filter(p => p.team === away);
-    const homeStr = homeRoster.reduce((s, p) => s + (p.fantasyPts || 0), 0) / Math.max(homeRoster.length, 1);
-    const awayStr = awayRoster.reduce((s, p) => s + (p.fantasyPts || 0), 0) / Math.max(awayRoster.length, 1);
-    const homeAdv = 3;
-    const totalStr = homeStr + homeAdv + awayStr;
-    const homeWinPct = ((homeStr + homeAdv) / totalStr * 100).toFixed(1);
-    const awayWinPct = (100 - homeWinPct).toFixed(1);
-
-    const periods = sport === 'nba' ? 4 : sport === 'nfl' ? 4 : 9;
-    const periodName = sport === 'mlb' ? 'Inning' : 'Quarter';
-    const simPoints = 20;
-    const dataPoints = [{ period: 0, homeWp: 50, label: 'Start' }];
-    let wp = 50;
-    for (let i = 1; i <= simPoints; i++) {
-        const target = parseFloat(homeWinPct);
-        const pull = (target - wp) * 0.05;
-        wp = Math.max(2, Math.min(98, wp + pull + (Math.random() - 0.48) * 12));
-        const pNum = Math.ceil((i / simPoints) * periods);
-        dataPoints.push({ period: i, homeWp: wp, label: i === simPoints ? 'Final' : `${periodName} ${pNum}` });
-    }
-    dataPoints[dataPoints.length - 1].homeWp = parseFloat(homeWinPct) > 50 ? 82 + Math.random() * 16 : 2 + Math.random() * 16;
-
-    // Reuse the live chart renderer with synthetic game object
-    const fakeGame = { homeName: home, awayName: away, home, away, homeScore: '', awayScore: '', status: 'simulated', homeLogo: '', awayLogo: '' };
-    const fakeData = {};
-    // Render directly using the same SVG approach
-    const wpDataSim = dataPoints.map(d => ({ homeWp: d.homeWp, playText: d.label, period: d.period }));
-
-    // Temporarily swap display target
-    const liveDisplay = document.getElementById('wpLiveDisplay');
-    const origContent = liveDisplay ? liveDisplay.innerHTML : '';
-    wpGamesCache = [];
-
-    // Build inline
-    const w = 800, h = 360, padT = 30, padR = 30, padB = 40, padL = 50;
-    const chartW = w - padL - padR, chartH = h - padT - padB;
-    const n = wpDataSim.length;
-    const xS = (i) => padL + (i / (n - 1)) * chartW;
-    const yS = (v) => padT + (1 - v / 100) * chartH;
-
-    function sPath(points) {
-        if (points.length < 2) return '';
-        let d = `M${points[0].x},${points[0].y}`;
-        for (let i = 1; i < points.length; i++) {
-            const cpx = (points[i-1].x + points[i].x) / 2;
-            d += ` C${cpx},${points[i-1].y} ${cpx},${points[i].y} ${points[i].x},${points[i].y}`;
-        }
-        return d;
-    }
-
-    const pts = wpDataSim.map((d,i) => ({ x: xS(i), y: yS(d.homeWp) }));
-    const linePath = sPath(pts);
-    const midY = yS(50);
-    const homeArea = sPath(pts.map(p => ({x:p.x, y:Math.min(p.y,midY)}))) + ` L${pts[n-1].x},${midY} L${pts[0].x},${midY} Z`;
-    const awayArea = sPath(pts.map(p => ({x:p.x, y:Math.max(p.y,midY)}))) + ` L${pts[n-1].x},${midY} L${pts[0].x},${midY} Z`;
-
-    const grid = [0,25,50,75,100].map(v => {
-        const y = yS(v);
-        return `<line x1="${padL}" y1="${y}" x2="${w-padR}" y2="${y}" stroke="var(--border)" stroke-width="${v===50?1.5:0.5}" ${v===50?'':'stroke-dasharray="3,3"'} opacity="${v===50?0.8:0.4}"/>
-                <text x="${padL-8}" y="${y+4}" text-anchor="end" fill="var(--text-muted)" font-size="10" font-family="var(--font-mono)">${v}%</text>`;
-    }).join('');
-
-    const dots = pts.map((p,i) => `<circle cx="${p.x}" cy="${p.y}" r="3" fill="var(--accent)" stroke="var(--bg-card)" stroke-width="1.5"><title>${wpDataSim[i].playText}: ${wpDataSim[i].homeWp.toFixed(1)}%</title></circle>`).join('');
-
-    display.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;">
-        <div class="card" style="text-align:center;padding:16px;"><div style="font-size:2rem;font-weight:900;color:var(--accent);">${homeWinPct}%</div><div style="font-size:0.9rem;font-weight:700;">${home} <span style="color:var(--text-muted);font-weight:400;">(Home)</span></div></div>
-        <div class="card" style="text-align:center;padding:16px;"><div style="font-size:2rem;font-weight:900;color:#ef4444;">${awayWinPct}%</div><div style="font-size:0.9rem;font-weight:700;">${away} <span style="color:var(--text-muted);font-weight:400;">(Away)</span></div></div>
-    </div>
-    <div class="card" style="padding:20px;">
-        <div class="card-title" style="margin-bottom:12px;">Simulated Win Probability</div>
-        <svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w}px;">
-            <defs>
-                <linearGradient id="wpSimHomeG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02"/></linearGradient>
-                <linearGradient id="wpSimAwayG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ef4444" stop-opacity="0.02"/><stop offset="100%" stop-color="#ef4444" stop-opacity="0.2"/></linearGradient>
-            </defs>
-            ${grid}
-            <text x="${padL+6}" y="${padT+16}" fill="var(--accent)" font-size="11" font-weight="700" opacity="0.7">${home}</text>
-            <text x="${padL+6}" y="${h-padB-8}" fill="#ef4444" font-size="11" font-weight="700" opacity="0.7">${away}</text>
-            <path d="${homeArea}" fill="url(#wpSimHomeG)"/>
-            <path d="${awayArea}" fill="url(#wpSimAwayG)"/>
-            <path d="${linePath}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
-            ${dots}
-            <text x="${padL}" y="${h-8}" text-anchor="start" fill="var(--text-muted)" font-size="10">Start</text>
-            <text x="${w-padR}" y="${h-8}" text-anchor="end" fill="var(--text-muted)" font-size="10">Final</text>
-        </svg>
-    </div>
-    <div class="card" style="margin-top:16px;">
-        <div class="card-title">Key Factors</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;">
-            <div style="padding:10px;background:var(--bg-input);border-radius:6px;"><div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;">Home Roster Strength</div><div style="font-size:1.2rem;font-weight:800;font-family:var(--font-mono);">${homeStr.toFixed(1)}</div></div>
-            <div style="padding:10px;background:var(--bg-input);border-radius:6px;"><div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;">Away Roster Strength</div><div style="font-size:1.2rem;font-weight:800;font-family:var(--font-mono);">${awayStr.toFixed(1)}</div></div>
-            <div style="padding:10px;background:var(--bg-input);border-radius:6px;"><div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;">Home Court Advantage</div><div style="font-size:1.2rem;font-weight:800;font-family:var(--font-mono);">+${homeAdv}</div></div>
-        </div>
-    </div>`;
-}
 
 /* ============================================================
    MATCHUP HEATMAPS — Team-vs-Team Positional Breakdown
@@ -8199,337 +7725,13 @@ async function generateScoutReport() {
 /* ============================================================
    FEATURE 9: PROP BET ANALYZER
    ============================================================ */
-function updatePropPlayers() {
-    const sport = document.getElementById('propSport').value;
-    const players = PLAYERS[sport] || [];
-    document.getElementById('propPlayer').innerHTML = players.map(p => `<option value="${p.id}">${p.name} (${p.team})</option>`).join('');
-    const propTypes = sport === 'nba' ? ['Points','Rebounds','Assists','Steals','Blocks','3-Pointers','PRA'] :
-                      sport === 'nfl' ? ['Pass Yards','Pass TDs','Rush Yards','Receptions','Rec Yards'] :
-                      ['Hits','Home Runs','RBIs','Runs','Strikeouts (P)'];
-    document.getElementById('propType').innerHTML = propTypes.map(t => `<option value="${t}">${t}</option>`).join('');
-}
 
-function analyzeProp() {
-    const sport = document.getElementById('propSport').value;
-    const pid = document.getElementById('propPlayer').value;
-    const propType = document.getElementById('propType').value;
-    const line = parseFloat(document.getElementById('propLine').value);
-    const player = (PLAYERS[sport] || []).find(p => p.id == pid);
-    if (!player) return;
-    const display = document.getElementById('propDisplay');
-
-    // Map prop type to stat
-    const statMap = {
-        'Points': 'ppg', 'Rebounds': 'rpg', 'Assists': 'apg', 'Steals': 'spg', 'Blocks': 'bpg', '3-Pointers': 'tpg',
-        'PRA': null, 'Pass Yards': 'passYds', 'Pass TDs': 'passTd', 'Rush Yards': 'rushYds', 'Receptions': 'rec',
-        'Rec Yards': 'recYds', 'Hits': 'avg', 'Home Runs': 'hr', 'RBIs': 'rbi', 'Runs': 'r', 'Strikeouts (P)': 'so'
-    };
-    const statKey = statMap[propType];
-    let avg;
-    if (propType === 'PRA') avg = (player.ppg || 0) + (player.rpg || 0) + (player.apg || 0);
-    else if (propType === 'Hits') avg = (player.avg || 0) * 4; // ~4 AB/game
-    else if (propType === 'Home Runs') avg = (player.hr || 0) / (sport === 'mlb' ? 162 : 82);
-    else if (propType === 'RBIs') avg = (player.rbi || 0) / (sport === 'mlb' ? 162 : 82);
-    else if (propType === 'Runs') avg = (player.r || 0) / (sport === 'mlb' ? 162 : 82);
-    else if (propType === 'Strikeouts (P)') avg = (player.so || 0) / ((player.ip || 180) / 6); // per start
-    else if (propType === 'Pass Yards') avg = (player.passYds || 0) / 17;
-    else if (propType === 'Pass TDs') avg = (player.passTd || 0) / 17;
-    else if (propType === 'Rush Yards') avg = (player.rushYds || 0) / 17;
-    else if (propType === 'Receptions') avg = (player.rec || 0) / 17;
-    else if (propType === 'Rec Yards') avg = (player.recYds || 0) / 17;
-    else avg = player[statKey] || 0;
-
-    if (!line || isNaN(line)) {
-        display.innerHTML = `<div class="card"><p style="color:var(--text-muted);">Enter a betting line to analyze. ${player.name}'s average for <strong>${propType}</strong> is <strong>${avg.toFixed(1)}</strong> per game.</p></div>`;
-        return;
-    }
-
-    // Simulate distribution (normal approx around average)
-    const stdDev = avg * 0.25;
-    const sims = 10000;
-    let overCount = 0;
-    const distribution = [];
-    for (let i = 0; i < sims; i++) {
-        let val = avg;
-        for (let j = 0; j < 6; j++) val += (Math.random() - 0.5) * stdDev;
-        if (val > line) overCount++;
-        distribution.push(Math.max(0, val));
-    }
-    const overPct = ((overCount / sims) * 100).toFixed(1);
-    const underPct = (100 - overPct).toFixed(1);
-    const edge = avg - line;
-    const edgePct = ((edge / line) * 100).toFixed(1);
-
-    // Histogram buckets
-    const buckets = 20;
-    const minD = Math.min(...distribution), maxD = Math.max(...distribution);
-    const bucketWidth = (maxD - minD) / buckets;
-    const hist = new Array(buckets).fill(0);
-    distribution.forEach(v => { const b = Math.min(buckets - 1, Math.floor((v - minD) / bucketWidth)); hist[b]++; });
-    const maxH = Math.max(...hist);
-
-    const histBars = hist.map((count, i) => {
-        const x = minD + i * bucketWidth;
-        const pct = (count / maxH * 100);
-        const isOverLine = x + bucketWidth / 2 > line;
-        return `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:120px;">
-            <div style="width:100%;background:${isOverLine ? 'var(--success)' : 'var(--danger)'};height:${pct}%;border-radius:2px 2px 0 0;opacity:0.7;min-height:1px;"></div>
-        </div>`;
-    }).join('');
-
-    const verdict = parseFloat(overPct) > 60 ? 'OVER' : parseFloat(overPct) < 40 ? 'UNDER' : 'TOSS-UP';
-    const verdictColor = verdict === 'OVER' ? 'var(--success)' : verdict === 'UNDER' ? 'var(--danger)' : 'var(--warning)';
-
-    // Simulate a 20-game log for hit rate and trend analysis
-    const gameLog = [];
-    let runVal = avg;
-    for (let i = 0; i < 20; i++) {
-        runVal = avg + (Math.random() - 0.48) * stdDev * 3;
-        runVal = Math.max(0, runVal);
-        gameLog.push(runVal);
-    }
-    const hitCount = gameLog.filter(v => v > line).length;
-    const hitRate = ((hitCount / gameLog.length) * 100).toFixed(0);
-    const last5 = gameLog.slice(-5);
-    const last5Hit = last5.filter(v => v > line).length;
-    const last10 = gameLog.slice(-10);
-    const last10Hit = last10.filter(v => v > line).length;
-    const trendAvg = last5.reduce((s, v) => s + v, 0) / last5.length;
-    const trendDir = trendAvg > avg ? 'Trending Up' : trendAvg < avg * 0.95 ? 'Trending Down' : 'Steady';
-    const trendColor = trendDir === 'Trending Up' ? 'var(--success)' : trendDir === 'Trending Down' ? 'var(--danger)' : 'var(--text-muted)';
-
-    // Game log bar chart
-    const logMax = Math.max(...gameLog, line * 1.2);
-    const logBars = gameLog.map((v, i) => {
-        const h = (v / logMax * 100).toFixed(0);
-        const over = v > line;
-        return `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:80px;position:relative;" title="Game ${i+1}: ${v.toFixed(1)}">
-            <div style="width:100%;background:${over ? 'var(--success)' : 'var(--danger)'};height:${h}%;border-radius:2px 2px 0 0;opacity:0.75;min-height:1px;"></div>
-        </div>`;
-    }).join('');
-
-    display.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:20px;">
-        <div class="card" style="text-align:center;"><div style="font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;">Average</div><div style="font-size:1.8rem;font-weight:900;color:var(--accent);">${avg.toFixed(1)}</div></div>
-        <div class="card" style="text-align:center;"><div style="font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;">Line</div><div style="font-size:1.8rem;font-weight:900;">${line}</div></div>
-        <div class="card" style="text-align:center;"><div style="font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;">Edge</div><div style="font-size:1.8rem;font-weight:900;color:${edge > 0 ? 'var(--success)' : 'var(--danger)'};">${edge > 0 ? '+' : ''}${edge.toFixed(1)}</div></div>
-        <div class="card" style="text-align:center;"><div style="font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;">Verdict</div><div style="font-size:1.8rem;font-weight:900;color:${verdictColor};">${verdict}</div></div>
-        <div class="card" style="text-align:center;"><div style="font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;">Hit Rate (L20)</div><div style="font-size:1.8rem;font-weight:900;color:${parseInt(hitRate) >= 50 ? 'var(--success)' : 'var(--danger)'};">${hitRate}%</div><div style="font-size:0.68rem;color:var(--text-muted);">${hitCount}/${gameLog.length} games</div></div>
-        <div class="card" style="text-align:center;"><div style="font-size:0.72rem;color:var(--text-muted);text-transform:uppercase;">Trend</div><div style="font-size:1.1rem;font-weight:800;color:${trendColor};margin-top:4px;">${trendDir}</div><div style="font-size:0.68rem;color:var(--text-muted);">L5 avg: ${trendAvg.toFixed(1)}</div></div>
-    </div>
-
-    <div class="card" style="margin-bottom:20px;">
-        <div class="card-title">Game Log — Last 20 Games vs Line (${line})</div>
-        <div style="position:relative;">
-            <div style="display:flex;align-items:flex-end;gap:2px;height:80px;margin-bottom:4px;">${logBars}</div>
-            <div style="position:absolute;left:0;right:0;bottom:${(line/logMax*100).toFixed(0)}%;border-top:2px dashed var(--accent);opacity:0.6;"></div>
-        </div>
-        <div style="display:flex;justify-content:space-between;font-size:0.68rem;color:var(--text-muted);font-family:var(--font-mono);margin-top:4px;">
-            <span>Game 1</span>
-            <span style="color:var(--accent);">Line: ${line}</span>
-            <span>Game 20</span>
-        </div>
-        <div style="display:flex;gap:16px;margin-top:10px;font-size:0.78rem;">
-            <span><span style="display:inline-block;width:10px;height:10px;background:var(--success);border-radius:2px;margin-right:4px;"></span>Over: ${hitCount}</span>
-            <span><span style="display:inline-block;width:10px;height:10px;background:var(--danger);border-radius:2px;margin-right:4px;"></span>Under: ${gameLog.length - hitCount}</span>
-            <span style="margin-left:auto;">L5: ${last5Hit}/5 | L10: ${last10Hit}/10</span>
-        </div>
-    </div>
-
-    <div class="card" style="margin-bottom:20px;">
-        <div class="card-title">${player.name} — ${propType} Distribution (${sims.toLocaleString()} sims)</div>
-        <div style="display:flex;align-items:flex-end;gap:1px;height:120px;margin-bottom:8px;">${histBars}</div>
-        <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:var(--text-muted);font-family:var(--font-mono);">
-            <span>${minD.toFixed(1)}</span><span>Line: ${line}</span><span>${maxD.toFixed(1)}</span>
-        </div>
-    </div>
-    <div class="card">
-        <div class="card-title">Probability Breakdown</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
-            <div style="text-align:center;padding:16px;background:rgba(34,197,94,0.08);border-radius:8px;">
-                <div style="font-size:2.2rem;font-weight:900;color:var(--success);">${overPct}%</div>
-                <div style="font-size:0.85rem;font-weight:700;">OVER ${line}</div>
-            </div>
-            <div style="text-align:center;padding:16px;background:rgba(239,68,68,0.08);border-radius:8px;">
-                <div style="font-size:2.2rem;font-weight:900;color:var(--danger);">${underPct}%</div>
-                <div style="font-size:0.85rem;font-weight:700;">UNDER ${line}</div>
-            </div>
-        </div>
-    </div>`;
-}
 
 /* ============================================================
    FEATURE 10: LEAGUE POWER RANKINGS (Enhanced w/ ESPN standings)
    ============================================================ */
 const PR_CACHE_KEY = 'sv_power_rankings_prev';
-function getPrevPowerRankings(sport) {
-    try { return JSON.parse(localStorage.getItem(PR_CACHE_KEY + '_' + sport) || '{}'); } catch { return {}; }
-}
-function savePowerRankings(sport, rankMap) {
-    try { localStorage.setItem(PR_CACHE_KEY + '_' + sport, JSON.stringify(rankMap)); } catch {}
-}
 
-async function renderPowerRankings() {
-    const sport = document.getElementById('prSport').value;
-    const display = document.getElementById('prDisplay');
-    const teams = getTeamsForSport(sport);
-    const allPlayers = PLAYERS[sport] || [];
-
-    display.innerHTML = '<div class="empty-state"><div class="icon">⏳</div><div class="title">Generating Rankings...</div><div class="subtitle">Fetching standings data from ESPN</div></div>';
-
-    // Fetch ESPN standings for W/L data
-    const sportMap = { nba: {sport:'basketball',league:'nba'}, nfl: {sport:'football',league:'nfl'}, mlb: {sport:'baseball',league:'mlb'} };
-    const espnStandings = {};
-    const sm = sportMap[sport];
-    if (sm) {
-        try {
-            const data = await cachedFetch(`/api/espn?sport=${sm.sport}&league=${sm.league}&endpoint=standings`, `standings_${sport}`, 'standings');
-            const groups = data.children || [];
-            for (const group of groups) {
-                const entries = group.standings?.entries || [];
-                for (const entry of entries) {
-                    const abbr = entry.team?.abbreviation;
-                    if (!abbr) continue;
-                    const stats = {};
-                    (entry.stats || []).forEach(s => { stats[s.name] = parseFloat(s.value) || 0; stats[s.name + '_display'] = s.displayValue ?? s.value; });
-                    espnStandings[abbr] = {
-                        wins: stats.wins || 0,
-                        losses: stats.losses || 0,
-                        winPct: stats.winPercent || 0,
-                        streak: stats.streak_display || '',
-                        pointDiff: (stats.pointsFor || 0) - (stats.pointsAgainst || 0),
-                        logo: entry.team?.logos?.[0]?.href || '',
-                        name: entry.team?.displayName || abbr,
-                    };
-                }
-                // Also check children (divisions)
-                for (const sub of (group.children || [])) {
-                    for (const entry of (sub.standings?.entries || [])) {
-                        const abbr = entry.team?.abbreviation;
-                        if (!abbr || espnStandings[abbr]) continue;
-                        const stats = {};
-                        (entry.stats || []).forEach(s => { stats[s.name] = parseFloat(s.value) || 0; stats[s.name + '_display'] = s.displayValue ?? s.value; });
-                        espnStandings[abbr] = {
-                            wins: stats.wins || 0,
-                            losses: stats.losses || 0,
-                            winPct: stats.winPercent || 0,
-                            streak: stats.streak_display || '',
-                            pointDiff: (stats.pointsFor || 0) - (stats.pointsAgainst || 0),
-                            logo: entry.team?.logos?.[0]?.href || '',
-                            name: entry.team?.displayName || abbr,
-                        };
-                    }
-                }
-            }
-        } catch(e) { /* continue with local data only */ }
-    }
-
-    const prevRanks = getPrevPowerRankings(sport);
-
-    const rankings = teams.map(team => {
-        const roster = allPlayers.filter(p => p.team === team);
-        const rosterSize = roster.length;
-        if (!rosterSize) return null;
-
-        const avgFpts = roster.reduce((s, p) => s + (p.fantasyPts || 0), 0) / rosterSize;
-        const totalFpts = roster.reduce((s, p) => s + (p.fantasyPts || 0), 0);
-        const starPower = roster.filter(p => (p.fantasyPts || 0) > 35).length;
-        const depth = roster.filter(p => (p.fantasyPts || 0) > 20).length;
-        const avgAge = roster.reduce((s, p) => s + (p.age || 25), 0) / rosterSize;
-        const trending = roster.filter(p => p.trend === 'up').length;
-        const declining = roster.filter(p => p.trend === 'down').length;
-        const momentum = trending - declining;
-        const injured = roster.filter(p => p.injury && p.injury.trim()).length;
-
-        // ESPN standings bonus
-        const espn = espnStandings[team] || {};
-        const winPctBonus = (espn.winPct || 0) * 100; // 0-100 scale
-        const ptDiffBonus = (espn.pointDiff || 0) * 0.3;
-
-        // Composite: local talent (50%) + ESPN record (35%) + momentum (15%)
-        const talentScore = (totalFpts * 0.3) + (avgFpts * 6) + (starPower * 12) + (depth * 6);
-        const recordScore = winPctBonus * 2.5 + ptDiffBonus;
-        const momentumScore = (momentum * 5) - (injured * 8) - (Math.max(0, avgAge - 27) * 2);
-        const score = talentScore + recordScore + momentumScore;
-
-        return {
-            team, roster: rosterSize, avgFpts, totalFpts, starPower, depth, avgAge,
-            momentum, injured, score, trending, declining,
-            wins: espn.wins || 0, losses: espn.losses || 0,
-            winPct: espn.winPct || 0, streak: espn.streak || '',
-            pointDiff: espn.pointDiff || 0, logo: espn.logo || '',
-            teamName: espn.name || team,
-        };
-    }).filter(Boolean).sort((a, b) => b.score - a.score);
-
-    // Save current ranks for next comparison
-    const currentRankMap = {};
-    rankings.forEach((r, i) => { currentRankMap[r.team] = i + 1; });
-    savePowerRankings(sport, currentRankMap);
-
-    const maxScore = rankings[0]?.score || 1;
-    const hasESPN = Object.keys(espnStandings).length > 0;
-
-    display.innerHTML = `<div class="card">
-        <div class="card-title" style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
-            ${sport.toUpperCase()} Power Rankings
-            ${hasESPN ? '<span class="badge badge-live" style="font-size:0.62rem;">ESPN DATA</span>' : '<span class="badge badge-snap" style="font-size:0.62rem;">LOCAL DATA</span>'}
-        </div>
-        <div style="overflow-x:auto;">
-            <table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
-                <thead><tr style="border-bottom:2px solid var(--border);">
-                    <th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;width:40px;">#</th>
-                    <th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;width:40px;"></th>
-                    <th style="padding:8px 10px;text-align:left;color:var(--text-muted);font-size:0.72rem;">Team</th>
-                    ${hasESPN ? '<th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;">Record</th>' : ''}
-                    <th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;">Score</th>
-                    <th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;">Stars</th>
-                    <th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;">Depth</th>
-                    <th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;">Trend</th>
-                    <th style="padding:8px 10px;text-align:center;color:var(--text-muted);font-size:0.72rem;">Tier</th>
-                    <th style="padding:8px 10px;color:var(--text-muted);font-size:0.72rem;">Rating</th>
-                </tr></thead>
-                <tbody>${rankings.map((r, i) => {
-                    const tier = i < 5 ? 'Contender' : i < 12 ? 'Playoff' : i < 20 ? 'Fringe' : 'Rebuilding';
-                    const tierColor = i < 5 ? 'var(--success)' : i < 12 ? 'var(--accent)' : i < 20 ? 'var(--warning)' : 'var(--danger)';
-                    const barPct = (r.score / maxScore * 100).toFixed(0);
-                    const prev = prevRanks[r.team];
-                    const change = prev ? prev - (i + 1) : 0;
-                    const changeHtml = change > 0
-                        ? `<span class="pr-change pr-up" title="Up ${change}">▲${change}</span>`
-                        : change < 0
-                        ? `<span class="pr-change pr-down" title="Down ${Math.abs(change)}">▼${Math.abs(change)}</span>`
-                        : prev ? '<span class="pr-change pr-same">—</span>' : '<span class="pr-change pr-new">NEW</span>';
-                    return `<tr class="pr-row" style="border-bottom:1px solid var(--border);${i < 5 ? 'background:rgba(34,197,94,0.04);' : ''}" data-rank="${i+1}">
-                        <td style="padding:8px 10px;text-align:center;font-family:var(--font-mono);font-weight:900;font-size:1.05rem;color:${i < 3 ? 'var(--accent)' : 'var(--text-muted)'};">${i + 1}</td>
-                        <td style="padding:4px 6px;text-align:center;">${changeHtml}</td>
-                        <td style="padding:8px 10px;font-weight:700;">
-                            <div style="display:flex;align-items:center;gap:8px;">
-                                ${r.logo ? `<img src="${r.logo}" width="24" height="24" style="border-radius:2px;" onerror="this.style.display='none'">` : ''}
-                                <div>
-                                    <div>${r.team}</div>
-                                    ${r.teamName !== r.team ? `<div style="font-size:0.68rem;color:var(--text-muted);font-weight:400;">${r.teamName}</div>` : ''}
-                                </div>
-                            </div>
-                        </td>
-                        ${hasESPN ? `<td style="padding:8px 10px;text-align:center;font-family:var(--font-mono);"><span style="font-weight:700;">${r.wins}-${r.losses}</span>${r.streak ? ` <span style="font-size:0.72rem;color:${r.streak.startsWith('W') ? 'var(--success)' : 'var(--danger)'};font-weight:600;">${r.streak}</span>` : ''}</td>` : ''}
-                        <td style="padding:8px 10px;text-align:center;font-family:var(--font-mono);font-weight:700;">${r.score.toFixed(0)}</td>
-                        <td style="padding:8px 10px;text-align:center;font-family:var(--font-mono);">${r.starPower}</td>
-                        <td style="padding:8px 10px;text-align:center;font-family:var(--font-mono);">${r.depth}</td>
-                        <td style="padding:8px 10px;text-align:center;font-weight:700;color:${r.momentum > 0 ? 'var(--success)' : r.momentum < 0 ? 'var(--danger)' : 'var(--text-muted)'};">${r.momentum > 0 ? '+' : ''}${r.momentum}</td>
-                        <td style="padding:8px 10px;text-align:center;"><span class="pr-tier-badge" style="background:${tierColor};">${tier}</span></td>
-                        <td style="padding:8px 10px;width:120px;"><div style="background:var(--bg-input);border-radius:4px;height:14px;overflow:hidden;"><div class="pr-rating-bar" style="height:100%;width:${barPct}%;background:linear-gradient(90deg,${tierColor},var(--accent));border-radius:4px;"></div></div></td>
-                    </tr>`;
-                }).join('')}</tbody>
-            </table>
-        </div>
-        <div style="margin-top:16px;padding:10px 14px;background:var(--bg-input);border-radius:6px;font-size:0.78rem;color:var(--text-muted);">
-            ${hasESPN
-                ? 'Rankings combine ESPN standings (35%) + roster talent (50%) + momentum (15%). Record, win%, and point differential sourced from live ESPN data.'
-                : 'Rankings based on roster talent, star power, depth, momentum, and health. Connect to ESPN for W/L-based rankings.'}
-            Stars = 35+ FPTS; Depth = 20+ FPTS. Rank changes vs. last generated rankings.
-        </div>
-    </div>`;
-}
 
 /* ============================================================
    DEPTH CHARTS
@@ -8635,145 +7837,12 @@ function renderStreakTracker() {
 /* ============================================================
    PLAYOFF PROBABILITY CALCULATOR
    ============================================================ */
-function renderPlayoffOddsView() {
-    const container = document.getElementById('playoffOddsContainer');
-    container.innerHTML = `<div class="empty-state"><div class="icon">🏈</div><div class="title">Click "Run Simulation" to calculate playoff odds</div><div class="subtitle">Uses Monte Carlo with 10,000 iterations based on current roster strength</div></div>`;
-}
 
-function runPlayoffSim() {
-    const sport = State.currentSport;
-    const container = document.getElementById('playoffOddsContainer');
-    container.innerHTML = '<div class="empty-state"><div class="icon">⏳</div><div class="title">Running 10,000 simulations...</div></div>';
-
-    setTimeout(() => {
-        const teams = [...new Set((PLAYERS[sport] || []).map(p => p.team))].sort();
-        const teamStrength = {};
-        teams.forEach(t => {
-            const roster = (PLAYERS[sport] || []).filter(p => p.team === t);
-            const totalFpts = roster.reduce((s, p) => s + (p.fantasyPts || 0), 0);
-            teamStrength[t] = totalFpts;
-        });
-
-        const maxStr = Math.max(...Object.values(teamStrength));
-        const SIMS = 10000;
-        const playoffSpots = sport === 'nfl' ? 14 : sport === 'nba' ? 16 : 12;
-        const results = {};
-        teams.forEach(t => { results[t] = { playoffs: 0, champion: 0 }; });
-
-        for (let sim = 0; sim < SIMS; sim++) {
-            const wins = {};
-            teams.forEach(t => {
-                const str = teamStrength[t] / maxStr;
-                const gamesPlayed = sport === 'nfl' ? 17 : sport === 'mlb' ? 162 : 82;
-                let w = 0;
-                for (let g = 0; g < gamesPlayed; g++) {
-                    if (Math.random() < (0.3 + str * 0.4 + Math.random() * 0.1)) w++;
-                }
-                wins[t] = w;
-            });
-            const sorted = teams.slice().sort((a, b) => wins[b] - wins[a]);
-            sorted.slice(0, playoffSpots).forEach(t => results[t].playoffs++);
-            results[sorted[0]].champion++;
-        }
-
-        const ranked = teams.map(t => ({
-            team: t,
-            playoffPct: (results[t].playoffs / SIMS * 100).toFixed(1),
-            champPct: (results[t].champion / SIMS * 100).toFixed(1),
-            strength: (teamStrength[t] / maxStr * 100).toFixed(0),
-        })).sort((a, b) => b.playoffPct - a.playoffPct);
-
-        container.innerHTML = `<div class="card">
-            <div class="card-header"><div class="card-title">🏆 ${sport.toUpperCase()} Playoff Probabilities</div><span class="badge badge-${sport}">${SIMS.toLocaleString()} sims</span></div>
-            <table class="data-table"><thead><tr><th>#</th><th>Team</th><th>Strength</th><th>Playoff %</th><th>Title %</th><th>Odds</th></tr></thead>
-            <tbody>${ranked.map((r, i) => `<tr>
-                <td class="rank">${i + 1}</td>
-                <td style="font-weight:700;">${r.team}</td>
-                <td><div style="display:flex;align-items:center;gap:6px;"><div style="flex:1;height:6px;background:var(--bg-input);border-radius:3px;overflow:hidden;"><div style="height:100%;width:${r.strength}%;background:var(--accent);border-radius:3px;"></div></div><span style="font-size:0.75rem;font-family:var(--font-mono);">${r.strength}</span></div></td>
-                <td style="font-weight:700;color:${r.playoffPct > 70 ? 'var(--success)' : r.playoffPct > 40 ? 'var(--accent)' : 'var(--danger)'};">${r.playoffPct}%</td>
-                <td style="font-weight:700;color:var(--accent);">${r.champPct}%</td>
-                <td style="font-family:var(--font-mono);font-size:0.8rem;color:var(--text-muted);">${r.champPct > 0 ? (100 / r.champPct).toFixed(0) + ':1' : '—'}</td>
-            </tr>`).join('')}</tbody></table>
-        </div>`;
-    }, 100);
-}
 
 /* ============================================================
    DFS LINEUP OPTIMIZER
    ============================================================ */
-function renderDFSView() {
-    const container = document.getElementById('dfsContainer');
-    container.innerHTML = `<div class="empty-state"><div class="icon">💵</div><div class="title">Configure platform & budget, then click Optimize</div><div class="subtitle">Greedy knapsack algorithm maximizes projected points under salary cap</div></div>`;
-}
 
-function runDFSOptimizer() {
-    const sport = State.currentSport;
-    const platform = document.getElementById('dfsPlatform').value;
-    const budget = parseInt(document.getElementById('dfsBudget').value) || 50000;
-    const container = document.getElementById('dfsContainer');
-    const players = [...(PLAYERS[sport] || [])].filter(p => p.fantasyPts > 0);
-
-    // Assign simulated salaries based on fantasy production
-    const maxFpts = Math.max(...players.map(p => p.fantasyPts || 0));
-    players.forEach(p => {
-        p.dfsSalary = Math.round((((p.fantasyPts || 0) / maxFpts) * 0.7 + Math.random() * 0.3) * (platform === 'dk' ? 9000 : 8500) + (platform === 'dk' ? 3500 : 3000));
-        p.dfsValue = (p.fantasyPts || 0) / (p.dfsSalary / 1000);
-    });
-
-    // Greedy by value-per-dollar
-    const sorted = players.sort((a, b) => b.dfsValue - a.dfsValue);
-    const lineup = [];
-    let remaining = budget;
-    const posNeeded = sport === 'nba'
-        ? { PG: 1, SG: 1, SF: 1, PF: 1, C: 1, UTIL: 3 }
-        : sport === 'nfl'
-        ? { QB: 1, RB: 2, WR: 3, TE: 1, FLEX: 1 }
-        : { C: 1, '1B': 1, '2B': 1, SS: 1, '3B': 1, OF: 3, UTIL: 1 };
-
-    const filled = {};
-    for (const p of sorted) {
-        if (lineup.length >= 8 || p.dfsSalary > remaining) continue;
-        const pos = p.pos || p.position || 'UTIL';
-        const slot = Object.keys(posNeeded).find(s => (pos.includes(s) || s === 'UTIL' || s === 'FLEX') && (filled[s] || 0) < posNeeded[s]);
-        if (slot) {
-            lineup.push({ ...p, slot });
-            filled[slot] = (filled[slot] || 0) + 1;
-            remaining -= p.dfsSalary;
-        }
-    }
-
-    const totalProj = lineup.reduce((s, p) => s + (p.fantasyPts || 0), 0);
-    const totalSalary = lineup.reduce((s, p) => s + p.dfsSalary, 0);
-
-    container.innerHTML = `
-        <div class="card-grid card-grid-3" style="margin-bottom:20px;">
-            <div class="card" style="padding:16px;text-align:center;">
-                <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:4px;">Projected Points</div>
-                <div style="font-size:1.6rem;font-weight:900;color:var(--success);">${totalProj.toFixed(1)}</div>
-            </div>
-            <div class="card" style="padding:16px;text-align:center;">
-                <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:4px;">Salary Used</div>
-                <div style="font-size:1.6rem;font-weight:900;color:var(--accent);">$${totalSalary.toLocaleString()}</div>
-            </div>
-            <div class="card" style="padding:16px;text-align:center;">
-                <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:4px;">Remaining</div>
-                <div style="font-size:1.6rem;font-weight:900;color:${remaining >= 0 ? 'var(--text-secondary)' : 'var(--danger)'};">$${remaining.toLocaleString()}</div>
-            </div>
-        </div>
-        <div class="card">
-            <div class="card-header"><div class="card-title">💰 Optimized Lineup — ${platform === 'dk' ? 'DraftKings' : 'FanDuel'}</div></div>
-            <table class="data-table"><thead><tr><th>Slot</th><th>Player</th><th>Team</th><th>Salary</th><th>Proj FPTS</th><th>Value</th></tr></thead>
-            <tbody>${lineup.map(p => `<tr>
-                <td><span class="position-tag">${p.slot}</span></td>
-                <td style="font-weight:600;"><div style="display:flex;align-items:center;gap:8px;">${playerAvatarHtml(p, 26)}${p.name}</div></td>
-                <td>${p.team}</td>
-                <td style="font-family:var(--font-mono);">$${p.dfsSalary.toLocaleString()}</td>
-                <td style="font-weight:700;color:var(--success);">${(p.fantasyPts || 0).toFixed(1)}</td>
-                <td style="font-family:var(--font-mono);color:var(--accent);">${p.dfsValue.toFixed(2)}x</td>
-            </tr>`).join('')}</tbody></table>
-        </div>
-    `;
-}
 
 /* ============================================================
    BANKROLL TRACKER
@@ -8972,7 +8041,7 @@ function renderExportView() {
                 <div class="card export-card" onclick="exportCSV('projections')">
                     <div style="font-size:1.4rem;margin-bottom:8px;">&#x1F52E;</div>
                     <div style="font-weight:700;margin-bottom:4px;">Projections</div>
-                    <div style="font-size:0.82rem;color:var(--text-muted);">Pace-adjusted season projections</div>
+                    <div style="font-size:0.82rem;color:var(--text-muted);">ESPN projections, rest of season</div>
                 </div>
                 <div class="card export-card" onclick="exportCSV('comparisons')">
                     <div style="font-size:1.4rem;margin-bottom:8px;">&#x2694;&#xFE0F;</div>
@@ -9016,7 +8085,7 @@ function renderExportView() {
     `;
 }
 
-function exportCSV(type) {
+async function exportCSV(type) {
     let rows = [];
     let filename = 'statvault_export.csv';
 
@@ -9055,17 +8124,10 @@ function exportCSV(type) {
         filename = 'statvault_bets.csv';
     } else if (type === 'projections') {
         const sport = State.currentSport;
-        const config = SPORT_CONFIG[sport];
-        const allPlayers = PLAYERS[sport] || [];
-        const leagueAvg = allPlayers.reduce((s, p) => s + (p.fantasyPts || 0), 0) / Math.max(allPlayers.length, 1);
-        const gamesLeft = sport === 'nba' ? 82 : sport === 'nfl' ? 17 : sport === 'mlb' ? 162 : 12;
-        rows.push(['Name', 'Team', 'Pos', 'Current FPTS', 'Proj Per Game', 'Proj Season Total', 'Floor', 'Ceiling', 'Variance']);
-        allPlayers.sort((a, b) => (b.fantasyPts || 0) - (a.fantasyPts || 0)).forEach(p => {
-            const fpts = p.fantasyPts || 0;
-            const adj = fpts * 0.85 + leagueAvg * 0.15;
-            const vol = 0.18;
-            rows.push([p.name, p.team, p.pos, fpts.toFixed(1), adj.toFixed(1), (adj * gamesLeft).toFixed(0), (adj * (1 - vol * 1.5) * gamesLeft).toFixed(0), (adj * (1 + vol * 1.5) * gamesLeft).toFixed(0), ((vol * 3 * 100)).toFixed(0) + '%']);
-        });
+        if (sport !== 'nba' && sport !== 'nfl') { showToast('ESPN has no projections for this sport right now', 'warning'); return; }
+        let proj; try { proj = await loadProjections(sport); } catch { showToast('Couldn’t reach ESPN. Try again.', 'warning'); return; }
+        rows.push(['Name', 'Team', 'Pos', 'Projected FPTS per game', 'So far per game', 'Games left', 'Rest of season FPTS']);
+        proj.rows.sort((a, b) => b.total - a.total).forEach(r => rows.push([r.p.name, r.p.team, r.p.pos, r.per.toFixed(1), r.now ? r.now.toFixed(1) : '', r.left, r.total.toFixed(0)]));
         filename = `statvault_${sport}_projections.csv`;
     } else if (type === 'comparisons') {
         rows.push(['Date', 'Player A', 'Team A', 'Player B', 'Team B', 'Sport']);

@@ -1,7 +1,8 @@
 const VALID_SPORTS = ['basketball', 'football', 'baseball'];
 const VALID_LEAGUES = ['nba', 'nfl', 'mlb', 'college-football', 'mens-college-basketball'];
-const VALID_ENDPOINTS = ['athletes', 'scoreboard', 'teams', 'standings', 'allteams', 'athlete-stats', 'athlete-gamelog', 'news', 'summary', 'athlete-season', 'player-search', 'health', 'roster', 'draft-ranks', 'recent-games', 'cfb-leaders'];
-const API_VERSION = '2026-12-26';
+const VALID_ENDPOINTS = ['athletes', 'scoreboard', 'teams', 'standings', 'allteams', 'athlete-stats', 'athlete-gamelog', 'news', 'summary', 'athlete-season', 'player-search', 'health', 'roster', 'draft-ranks', 'recent-games', 'cfb-leaders',
+  'power-index', 'fantasy-proj', 'pro-schedule', 'league-stats', 'team-stats', 'career', 'team-schedule', 'dfs-slates', 'dfs-salaries'];
+const API_VERSION = '2026-12-26b';
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -243,7 +244,7 @@ export function parseGameLog(sport, json, limit = 10) {
     const stats = {};
     names.forEach((n, i) => { stats[n] = ev.stats?.[i]; });
     games.push({
-      date: meta.gameDate || null, opp: meta.opponent?.abbreviation || '', at: meta.atVs || '', result: meta.gameResult || '',
+      date: meta.gameDate || null, opp: meta.opponent?.abbreviation || '', at: meta.atVs || '', result: meta.gameResult || '', score: meta.score || '',
       fp: +gameFantasyPoints(sport, stats).toFixed(1), stats,
     });
   }
@@ -252,8 +253,8 @@ export function parseGameLog(sport, json, limit = 10) {
   return { played: games.length, avg: avg === null ? null : +avg.toFixed(1), games: games.slice(0, limit) };
 }
 
-async function recentGames(sport, league, id, limit) {
-  const path = `/apis/common/v3/sports/${sport}/${league}/athletes/${id}/gamelog?season=${currentSeasonYear(sport)}`;
+async function recentGames(sport, league, id, limit, season = currentSeasonYear(sport)) {
+  const path = `/apis/common/v3/sports/${sport}/${league}/athletes/${id}/gamelog?season=${season}`;
   for (const host of ESPN_HOSTS) {
     const json = await getJson(host + path);
     if (json) return parseGameLog(sport, json, limit);
@@ -272,7 +273,139 @@ export function parseCfbLeaders(json) {
   return [...out.values()];
 }
 
+// ---- ESPN power index: ESPN's own ratings, projected records and odds --------
+export function compactPowerIndex(json) {
+  const names = Object.fromEntries((json?.categories || []).map(c => [c.name, c.names || []]));
+  return (json?.teams || []).map(({ team: t, categories }) => {
+    const v = {};
+    for (const c of categories || []) (names[c.name] || []).forEach((n, i) => { const x = c.values?.[i]; if (!(n in v) && typeof x === 'number') v[n] = x; });
+    const g = t.group || {};
+    return {
+      id: String(t.id), ab: t.abbreviation, name: t.displayName, short: t.shortDisplayName, logo: t.logos?.[0]?.href || null,
+      conf: g.isConference ? g.abbreviation : (g.parent?.abbreviation || ''), div: g.isConference ? '' : (g.name || ''),
+      rating: v.bpi ?? v.fpi ?? null, w: v.numwins ?? null, l: v.numlosses ?? null, t: v.numties ?? 0, projW: v.projectedw ?? null, projL: v.projectedl ?? null,
+      playoffs: v.probmakeplayoffs ?? null, division: v.probwindiv ?? null, conference: v.probwinconf ?? null, final: v.probmaketitlegame ?? null, title: v.probwintitle ?? null, change: v.rankchange7days ?? null,
+    };
+  });
+}
+async function powerIndex(sport, league) {
+  if (sport === 'baseball' || league === 'mens-college-basketball') return { teams: [], unsupported: true }; // ESPN has no MLB index
+  const json = await getJson(`${ESPN_HOSTS[0]}/apis/fitt/v3/sports/${sport}/${league}/powerindex?region=us&lang=en&limit=150`);
+  const teams = compactPowerIndex(json);
+  return teams.length ? { teams, updated: json.lastUpdated || null, seasonType: json.currentSeason?.type?.type ?? null } : null;
+}
+
+// ---- ESPN fantasy: published projections + official season totals ------------
+const FANTASY_URL = 'https://lm-api-reads.fantasy.espn.com/apis/v3/games';
+async function fantasyProj(sport, league, offset) {
+  const f = FANTASY[league];
+  if (!f) return { players: [], unsupported: true };
+  const year = currentSeasonYear(sport), size = 150;
+  let week = null;
+  if (league === 'nfl') week = (await getJson(`${FANTASY_URL}/${f[0]}/seasons/${year}`))?.currentScoringPeriod?.id ?? null;
+  const filter = { players: { limit: size, offset, filterStatsForSplitTypeIds: { value: league === 'nfl' ? [0, 1] : [0] }, sortDraftRanks: { sortPriority: 1, sortAsc: true, value: f[2] } } };
+  const json = await getJson(`${FANTASY_URL}/${f[0]}/seasons/${year}/segments/0/leaguedefaults/${f[1]}?view=kona_player_info${week ? `&scoringPeriodId=${week}` : ''}`, { 'X-Fantasy-Filter': JSON.stringify(filter) });
+  if (!json?.players) return null;
+  const players = json.players.filter(x => x.player?.id > 0).map(({ player: p }) => {
+    const find = (src, split, per) => (p.stats || []).find(s => s.seasonId === year && s.statSourceId === src && s.statSplitTypeId === split && s.scoringPeriodId === per);
+    const proj = find(1, 0, 0), real = league === 'nba' ? find(0, 0, 0) : null, wk = week ? find(1, 1, week) : null;
+    return { id: String(p.id), team: String(p.proTeamId), proj: proj?.stats || null, projPts: proj?.appliedTotal ?? null, week: wk?.appliedTotal ?? null, real: real?.stats || null };
+  });
+  return { season: year, week, size, more: json.players.length === size, players };
+}
+
+// Every remaining regular-season game, from ESPN's schedule
+async function proSchedule(sport, league) {
+  const f = FANTASY[league];
+  if (!f) return { games: [], unsupported: true };
+  const json = await getJson(`${FANTASY_URL}/${f[0]}/seasons/${currentSeasonYear(sport)}?view=proTeamSchedules_wl`);
+  const teams = json?.settings?.proTeams;
+  if (!teams) return null;
+  const started = Date.now() - { basketball: 2.5, football: 3.3, baseball: 3 }[sport] * 3600e3; // a game older than this is already in the standings
+  const games = new Map();
+  for (const t of teams) for (const list of Object.values(t.proGamesByScoringPeriod || {})) for (const g of list) {
+    if (g.date > started && g.homeProTeamId > 0 && g.awayProTeamId > 0) games.set(g.id, [String(g.homeProTeamId), String(g.awayProTeamId), g.date]);
+  }
+  return { games: [...games.values()] };
+}
+
+// ---- Leaders / team rankings / careers, any season ---------------------------
+function catStats(json, cats) {
+  const names = Object.fromEntries((json.categories || []).filter(c => c.names).map(c => [c.name, c.names]));
+  const out = {};
+  for (const c of cats || []) {
+    if (/^Opponent/.test(c.displayName || '')) { (names[c.name] || []).forEach((n, i) => { out[`opp.${c.name}.${n}`] = c.totals?.[i]; }); continue; }
+    (names[c.name] || []).forEach((n, i) => { const v = c.totals?.[i]; if (v !== undefined && v !== '-' && v !== '--') out[`${c.name}.${n}`] = v; });
+  }
+  return out;
+}
+export function compactLeagueStats(json) {
+  return (json?.athletes || []).map(({ athlete: a, categories }) => ({
+    id: String(a.id), name: a.displayName, pos: a.position?.abbreviation || '', team: a.teamShortName || '', headshot: a.headshot?.href || null, stats: catStats(json, categories),
+  }));
+}
+async function leagueStats(sport, league, { season, page, limit, sort, all }) {
+  const q = new URLSearchParams({ region: 'us', lang: 'en', season, seasontype: '2', page, limit });
+  if (sort) q.set('sort', sort);
+  if (sport === 'baseball') q.set('category', /^pitching/.test(sort || '') ? 'pitching' : 'batting');
+  if (all) q.set('isqualified', 'false');
+  const json = await getJson(`${ESPN_HOSTS[0]}/apis/common/v3/sports/${sport}/${league}/statistics/byathlete?${q}`);
+  if (!json) return null;
+  return { season: Number(season), pages: json.pagination?.pages || 1, count: json.pagination?.count || 0, players: compactLeagueStats(json) };
+}
+async function teamStats(sport, league, season) {
+  const json = await getJson(`${ESPN_HOSTS[0]}/apis/common/v3/sports/${sport}/${league}/statistics/byteam?region=us&lang=en&page=1&limit=50&season=${season}&seasontype=2`);
+  if (!json?.teams?.length) return null;
+  return { season: Number(season), teams: json.teams.map(({ team: t, categories }) => ({ id: String(t.id), ab: t.abbreviation, name: t.displayName, logo: t.logos?.[0]?.href || null, stats: catStats(json, categories) })) };
+}
+export function compactCareer(json) {
+  const teams = Object.values(json?.teams || {}).reduce((o, t) => { if (t?.id) o[t.id] = t.abbreviation || t.displayName; return o; }, {});
+  return (json?.categories || []).filter(c => !/postseason/i.test(c.name)).map(c => ({
+    name: c.name, title: c.displayName, names: c.names, labels: c.labels, totals: c.totals,
+    rows: (c.statistics || []).map(r => ({ year: r.season?.year, label: r.season?.displayName, team: teams[r.teamId] || '', stats: r.stats })),
+  }));
+}
+export function compactSchedule(json) {
+  const id = String(json?.team?.id || '');
+  return (json?.events || []).map(e => {
+    const c = e.competitions?.[0], us = c?.competitors?.find(x => String(x.team?.id) === id), them = c?.competitors?.find(x => String(x.team?.id) !== id);
+    if (!us || !them) return null;
+    const done = !!c.status?.type?.completed;
+    return { date: e.date, tbd: c.timeValid === false, home: us.homeAway === 'home', neutral: !!c.neutralSite, opp: them.team.abbreviation, oppName: them.team.displayName, done, won: done ? !!us.winner : null,
+      us: done ? us.score?.value ?? null : null, them: done ? them.score?.value ?? null : null, tv: c.broadcasts?.[0]?.media?.shortName || '' };
+  }).filter(Boolean);
+}
+
+// ---- Real DraftKings slates and salaries --------------------------------------
+const DK = { nba: ['NBA', 70], nfl: ['NFL', 1], mlb: ['MLB', 2], 'college-football': ['CFB', 94] };
+async function dfsSlates(league) {
+  const [sport, classic] = DK[league] || [];
+  const json = sport && await getJson(`https://www.draftkings.com/lobby/getcontests?sport=${sport}`);
+  if (!json?.DraftGroups) return null;
+  return { slates: json.DraftGroups.filter(d => d.GameTypeId === classic && new Date(d.StartDate) > Date.now())
+    .sort((a, b) => a.StartDate.localeCompare(b.StartDate)).map(d => ({ id: d.DraftGroupId, start: d.StartDate, games: d.GameCount, name: (d.ContestStartTimeSuffix || '').replace(/[()]/g, '').trim() })) };
+}
+export function compactDraftables(json, rules) {
+  const fppg = (json?.draftStats || []).find(s => /FPPG|fantasy points per game/i.test(`${s.abbr} ${s.name}`))?.id;
+  const players = new Map();
+  for (const d of json?.draftables || []) {
+    const p = players.get(d.playerId) || { id: d.playerId, name: d.displayName, pos: d.position, team: d.teamAbbreviation, salary: d.salary, status: d.status === 'None' ? '' : d.status, out: !!d.isDisabled || /^(O|OUT|IR|D)$/i.test(d.status || ''),
+      game: d.competition?.name || '', slots: [], fppg: parseFloat(d.draftStatAttributes?.find(a => a.id === fppg)?.value) || 0 };
+    if (!p.slots.includes(d.rosterSlotId)) p.slots.push(d.rosterSlotId);
+    players.set(d.playerId, p);
+  }
+  return { cap: rules?.salaryCap?.maxValue || null, slots: (rules?.lineupTemplate || []).map(x => ({ id: x.rosterSlot.id, name: x.rosterSlot.name })), players: [...players.values()] };
+}
+async function dfsSalaries(league, slate) {
+  const classic = DK[league]?.[1];
+  const [json, rules] = await Promise.all([getJson(`https://api.draftkings.com/draftgroups/v1/draftgroups/${slate}/draftables`), getJson(`https://api.draftkings.com/lineups/v1/gametypes/${classic}/rules`)]);
+  const out = compactDraftables(json, rules);
+  return out.players.length && out.slots.length && out.cap ? out : null;
+}
+
 function cacheSeconds(endpoint) {
+  if (endpoint === 'dfs-slates' || endpoint === 'dfs-salaries' || endpoint === 'team-schedule') return 300;
+  if (endpoint === 'pro-schedule' || endpoint === 'league-stats' || endpoint === 'team-stats' || endpoint === 'power-index') return 1800;
   if (endpoint === 'athlete-season' || endpoint === 'recent-games') return 1800;
   if (endpoint === 'roster') return 900;
   if (endpoint === 'player-search') return 86400;
@@ -304,6 +437,8 @@ export async function onRequestGet({ request }) {
   const athleteId = url.searchParams.get('athleteId');
   const eventId = url.searchParams.get('eventId');
   const datesRaw = url.searchParams.get('dates');
+  const seasonRaw = url.searchParams.get('season');
+  const season = /^(19|20)\d\d$/.test(seasonRaw || '') ? Number(seasonRaw) : (VALID_SPORTS.includes(sport) ? currentSeasonYear(sport) : 0);
   const dates = datesRaw && /^\d{8}(-\d{8})?$/.test(datesRaw) ? datesRaw : null;
 
   if (!sport || !league || !endpoint) {
@@ -337,7 +472,31 @@ export async function onRequestGet({ request }) {
   }
   if (endpoint === 'recent-games') {
     if (!/^\d{1,12}$/.test(athleteId || '')) return Response.json({ error: 'recent-games requires athleteId' }, { status: 400, headers: CORS_HEADERS });
-    return live(await recentGames(sport, league, athleteId), endpoint);
+    return live(await recentGames(sport, league, athleteId, url.searchParams.get('all') ? 200 : undefined, season), endpoint);
+  }
+  if (endpoint === 'power-index') return live(await powerIndex(sport, league), endpoint);
+  if (endpoint === 'fantasy-proj') return live(await fantasyProj(sport, league, Math.min(Math.max(parseInt(url.searchParams.get('offset')) || 0, 0), 1500)), endpoint);
+  if (endpoint === 'pro-schedule') return live(await proSchedule(sport, league), endpoint);
+  if (endpoint === 'league-stats') {
+    const sort = url.searchParams.get('sort') || '';
+    return live(await leagueStats(sport, league, { season, page: Math.max(parseInt(page) || 1, 1), limit: Math.min(Math.max(parseInt(limit) || 25, 1), 100), sort: /^\w+\.\w+:(asc|desc)$/.test(sort) ? sort : '', all: !!url.searchParams.get('all') }), endpoint);
+  }
+  if (endpoint === 'team-stats') return live(await teamStats(sport, league, season), endpoint);
+  if (endpoint === 'career') {
+    if (!/^\d{1,12}$/.test(athleteId || '')) return Response.json({ error: 'career requires athleteId' }, { status: 400, headers: CORS_HEADERS });
+    const categories = compactCareer(await getJson(`${ESPN_HOSTS[0]}/apis/common/v3/sports/${sport}/${league}/athletes/${athleteId}/stats?region=us&lang=en${url.searchParams.get('table') === 'pitching' ? '&category=pitching' : ''}`));
+    return live(categories.length ? { categories } : null, endpoint);
+  }
+  if (endpoint === 'team-schedule') {
+    if (!/^\d{1,6}$/.test(team || '')) return Response.json({ error: 'team-schedule requires a numeric team' }, { status: 400, headers: CORS_HEADERS });
+    const json = await getJson(`${ESPN_HOSTS[0]}/apis/site/v2/sports/${sport}/${league}/teams/${team}/schedule${url.searchParams.get('season') ? `?season=${season}` : ''}`);
+    return live(json?.events ? { record: json.team?.recordSummary || '', games: compactSchedule(json) } : null, endpoint);
+  }
+  if (endpoint === 'dfs-slates') return live(await dfsSlates(league), endpoint);
+  if (endpoint === 'dfs-salaries') {
+    const slate = url.searchParams.get('slate') || '';
+    if (!/^\d{1,9}$/.test(slate)) return Response.json({ error: 'dfs-salaries requires a slate' }, { status: 400, headers: CORS_HEADERS });
+    return live(await dfsSalaries(league, slate), endpoint);
   }
   if (endpoint === 'cfb-leaders') {
     const players = parseCfbLeaders(await getJson(`${ESPN_HOSTS[0]}/apis/site/v3/sports/football/college-football/leaders?limit=20`));

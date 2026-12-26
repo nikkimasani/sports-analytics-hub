@@ -1424,7 +1424,8 @@ function createDashWidget(widget, sport, players, config) {
             </div>
         `).join('') : '<div class="empty-state"><div class="subtitle">No trending risers right now</div></div>';
     } else if (widget.id === 'leaders') {
-        const topPlayers = qualifiedPlayers(sport).sort((a, b) => b.fantasyPts - a.fantasyPts).slice(0, 8);
+        // MLB columns are batting stats, so that table is hitters only
+        const topPlayers = qualifiedPlayers(sport).filter(p => sport !== 'mlb' || p.avg !== undefined).sort((a, b) => b.fantasyPts - a.fantasyPts).slice(0, 8);
         const cols = config.statCols;
         const keys = config.statKeys;
         bodyHtml = `<div id="dashLeaderTable">
@@ -3586,9 +3587,10 @@ function updateScoreTicker(games, sport = State.currentSport, opts = {}) {
         ticker.innerHTML = msg + msg;
         return;
     }
-    const kickoff = g => g.date ? new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+    const kickoff = g => g.date ? new Date(g.date).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    const isToday = g => g.date && new Date(g.date).toDateString() === new Date().toDateString();
     const summaries = games.length ? games.map(g => {
-        if (g.status === 'scheduled') return `<span>${sportLabel} &middot; ${g.away} @ ${g.home} &middot; <b>${opts.upcoming ? 'UP NEXT' : 'TODAY'}</b> ${kickoff(g)}</span>`;
+        if (g.status === 'scheduled') return `<span>${sportLabel} &middot; ${g.away} @ ${g.home} &middot; <b>${isToday(g) ? 'TODAY' : 'UP NEXT'}</b> ${kickoff(g)}</span>`;
         const state = g.status === 'live' ? `<b>LIVE</b> ${g.quarter || ''} ${g.time || ''}` : g.status === 'final' ? '<b>FINAL</b>' : (g.time || 'UP NEXT');
         return `<span>${sportLabel} &middot; ${g.away} <b>${g.awayScore}</b> @ ${g.home} <b>${g.homeScore}</b> &middot; ${state}</span>`;
     }).join('') : `<span><b>${sportLabel}</b> &middot; No games scheduled in the next 7 days</span>`;
@@ -5056,8 +5058,8 @@ function mapLiveStats(sport, player, st) {
             const ip = g('pitching.innings', 'innings'), so = g('pitching.strikeouts'), w = g('pitching.wins', 'wins');
             if (ip === undefined && so === undefined) return null;
             set('era', g('pitching.ERA', 'ERA')); set('whip', g('pitching.WHIP', 'WHIP')); set('wins', w); set('so', so);
-            set('ip', ip); set('bb', g('pitching.walks')); set('hr', g('pitching.homeRuns'));
-            set('avg', g('pitching.opponentAvg', 'opponentAvg')); set('war', r1(g('pitching.WARBR', 'WARBR')));
+            set('ip', ip); set('bb', g('pitching.walks')); set('hrAllowed', g('pitching.homeRuns'));
+            set('oppAvg', g('pitching.opponentAvg', 'opponentAvg')); set('war', r1(g('pitching.WARBR', 'WARBR')));
             const sv = g('pitching.saves', 'saves') || 0, er = g('pitching.earnedRuns') || 0, h = g('pitching.hits') || 0;
             out.fantasyPts = gp ? +(((ip || 0) * 3 + (so || 0) - er * 2 - h - (out.bb || 0) + (w || 0) * 5 + sv * 5) / gp).toFixed(1) : 0; // per appearance
         } else {

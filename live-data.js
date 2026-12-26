@@ -123,8 +123,9 @@ function buildLivePlayers(sport, entries, ranks, positions, previous) {
     return out;
 }
 
+const CFB_GAMES = {}; // official games played, by ESPN id
 async function fetchRosterEntries(sport) {
-    if (sport === 'ncaa') return (await liveGet(sport, 'cfb-leaders')).players;
+    if (sport === 'ncaa') { const { players } = await liveGet(sport, 'cfb-leaders', '&rev=2'); players.forEach(a => { CFB_GAMES[a.id] = a.gp; }); return players; }
     const teams = await fetchESPNTeams(sport);
     if (!teams.length) throw new Error('No teams returned');
     const entries = []; const missed = [];
@@ -145,15 +146,16 @@ async function loadSeasonStats(sport) {
     const statable = PLAYERS[sport].filter(p => p.espnId && (sport === 'nfl' || sport === 'ncaa' ? NFL_SKILL.has(p.pos) : true))
         .sort((a, b) => (a.adp || 9999) - (b.adp || 9999) || (b.fantasyPts || 0) - (a.fantasyPts || 0));
     const byId = new Map(statable.map(p => [p.espnId, p]));
-    const batches = []; for (let i = 0; i < statable.length; i += 12) batches.push(statable.slice(i, i + 12).map(p => p.espnId));
+    const size = sport === 'ncaa' ? 8 : 12, batches = []; for (let i = 0; i < statable.length; i += size) batches.push(statable.slice(i, i + size).map(p => p.espnId));
     let done = 0, failed = 0, missed = 0, drawn = false;
     const older = [];
     await pool(batches, 5, async ids => {
         try {
-            const { athletes } = await liveGet(sport, 'athlete-season', `&rev=2&ids=${ids.join(',')}`);
+            const { athletes } = await liveGet(sport, 'athlete-season', `&rev=3&ids=${ids.join(',')}`);
             for (const id of ids) {
                 const p = byId.get(id), entry = athletes?.[id];
                 if (entry?.error) { missed++; continue; } // keep the last good numbers
+                if (sport === 'ncaa' && entry?.stats && entry.current && CFB_GAMES[id]) entry.stats.gamesPlayed = entry.stats['general.gamesPlayed'] = CFB_GAMES[id];
                 const mapped = entry?.stats ? mapLiveStats(sport, p, entry.stats) : null;
                 const { recent, recentAvg, recentAt, trend, trendPct } = p;
                 clearStats(p);

@@ -94,14 +94,28 @@ async function getJson(url, extra, onFail) {
   } catch (e) { onFail?.(e.message); return null; }
 }
 
+// Pure: one season's numbers out of the career tables. Two teams in one year: use ESPN's combined row, or add them up.
+export function seasonFromCareer(categories, year) {
+  const out = {};
+  for (const c of categories || []) {
+    const rows = c.rows.filter(r => r.year === year), both = rows.length > 1 && rows.find(r => !r.team), use = both ? [both] : rows;
+    if (use.length) (c.names || []).forEach((n, i) => { const v = use.reduce((a, r) => a + (parseFloat(String(r.stats?.[i] ?? '').replace(/,/g, '')) || 0), 0); out[n] = n === 'gamesPlayed' ? Math.max(out[n] || 0, v) : out[n] ?? v; });
+  }
+  return out;
+}
+
 // The overview feed has the same totals as the core feed but leaves some out. Fill those from the player's game log.
 async function completeOverviewStats(sport, league, id, st) {
   if (!Object.keys(st).length || sport === 'basketball') return st;
   if (sport === 'football') {
-    const log = await recentGames(sport, league, id);
-    if (!log) return {};
+    const career = await getJson(`${ESPN_HOSTS[0]}/apis/common/v3/sports/${sport}/${league}/athletes/${id}/stats?region=us&lang=en`);
+    const year = career ? seasonFromCareer(compactCareer(career), currentSeasonYear(sport)) : {};
+    for (const [k, v] of Object.entries(year)) if (!(k in st)) st[k] = v; // e.g. a running back's trick-play pass
+    // College tables have no games-played column. The log misses games without a stat, so it is only the backup.
+    const played = year.gamesPlayed || (await recentGames(sport, league, id))?.played;
+    if (!played) return {};
     if ('fieldGoalsMade-fieldGoalAttempts' in st) st.fieldGoalsMade = st['fieldGoalsMade-fieldGoalAttempts'];
-    return { ...st, gamesPlayed: log.played, 'passing.interceptions': st.interceptions ?? 0 };
+    return { ...st, gamesPlayed: played, 'passing.interceptions': st.interceptions ?? 0 };
   }
   if ('innings' in st) {
     const log = await recentGames(sport, league, id, 200);
@@ -234,9 +248,9 @@ export function gameFantasyPoints(sport, g) {
   return num(g.runs) + num(g.RBIs) + 2 * num(g.stolenBases) + 4 * num(g.homeRuns) + num(g.hits) + num(g.walks);
 }
 
-export function parseGameLog(sport, json, limit = 10) {
+export function parseGameLog(sport, json, limit = 10, bowls = false) {
   const names = json?.names || [];
-  const regular = (json?.seasonTypes || []).filter(t => /regular/i.test(t.displayName || ''));
+  const regular = (json?.seasonTypes || []).filter(t => /regular/i.test(t.displayName || '') || (bowls && /post/i.test(t.displayName || '')));
   const games = [];
   for (const type of regular) for (const cat of type.categories || []) for (const ev of cat.events || []) {
     const meta = json.events?.[ev.eventId];
@@ -257,7 +271,7 @@ async function recentGames(sport, league, id, limit, season = currentSeasonYear(
   const path = `/apis/common/v3/sports/${sport}/${league}/athletes/${id}/gamelog?season=${season}`;
   for (const host of ESPN_HOSTS) {
     const json = await getJson(host + path);
-    if (json) return parseGameLog(sport, json, limit);
+    if (json) return parseGameLog(sport, json, limit, league === 'college-football'); // college season totals include bowl games
   }
   return null;
 }
@@ -500,6 +514,10 @@ export async function onRequestGet({ request }) {
   }
   if (endpoint === 'cfb-leaders') {
     const players = parseCfbLeaders(await getJson(`${ESPN_HOSTS[0]}/apis/site/v3/sports/football/college-football/leaders?limit=20`));
+    // Official games played (the leaders feed has none)
+    const gp = {}, lists = await Promise.all(['passing.passingYards', 'rushing.rushingYards', 'receiving.receivingYards'].map(k => leagueStats(sport, league, { season: currentSeasonYear(sport), page: 1, limit: 100, sort: `${k}:desc`, all: true })));
+    for (const l of lists) for (const p of l?.players || []) gp[p.id] = Number(p.stats['general.gamesPlayed']) || undefined;
+    players.forEach(p => { p.gp = gp[p.id] || null; });
     return live(players.length ? { players } : null, endpoint);
   }
   if (endpoint === 'player-search') {

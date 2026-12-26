@@ -382,21 +382,21 @@ const ASK_RUN = {
             : `${p.name} ${s.kind === 'rate' ? `shot ${v.toFixed(1)}${s.unit}` : `averaged ${v.toFixed(1)} ${s.unit}`} ${r.lastN ? `over his last ${g.length} games` : `in ${g.length} games`}${why.length ? ' ' + why.join(' ') : ''}${r.lastN && !why.length ? '' : ` ${span}`}.`;
         return { title, who: p, meta: `Team went ${wins}-${g.length - wins} in ${one ? 'this game' : 'these games'}`, stats: cols.map(c => { const a = logAverage(c, g); return [c.label, a === undefined ? '—' : one ? String(logValue(c, g[0].stats)) : a.toFixed(1)]; }),
             bars: one ? null : { label: `${s.unit}, oldest to newest`, items: [...g].slice(0, 40).reverse().map(x => { const n = logValue(s, x.stats); return [x.opp, Array.isArray(n) ? (n[1] ? n[0] / n[1] * 100 : 0) : n || 0, `${svDate(x.date)} ${x.at} ${x.opp}`]; }), stat: { ...s, kind: 'total' } },
-            table: gamesTable(sport, p, g.slice(0, 100), r.stat ? s : null), note: `Regular season games. ${all.gaps || ''}`, chips: [`${p.name} this season`, ...(opp ? [`${p.name} career vs ${opp.short}`] : [`${p.name} at home`, `${p.name} on the road`])] };
+            table: gamesTable(sport, p, g.slice(0, 100), r.stat ? s : null), note: `${sport === 'ncaa' ? 'Bowl games included.' : 'Regular season games.'} ${all.gaps || ''}`, chips: [`${p.name} this season`, ...(opp ? [`${p.name} career vs ${opp.short}`] : [`${p.name} at home`, `${p.name} on the road`])] };
     },
     async threshold(r) {
         const p = r.players[0], sport = p.sport, s = fitStat(r.stat, p), years = r.career ? careerYears(await getCareer(p)) : [r.season], all = await seasonsOfGames(p, years);
         const hits = all.filter(g => { const v = logValue(s, g.stats); return typeof v === 'number' && v >= r.threshold; }), span = r.career ? 'in his career' : inSeason(sport, r.season);
         const wins = hits.filter(g => g.result === 'W').length;
         return { title: `${p.name} has ${hits.length || 'no'} game${hits.length === 1 ? '' : 's'} with ${r.threshold}+ ${s.unit} ${span}, out of ${all.length} in ESPN’s game logs.`, who: p, meta: hits.length ? `Team went ${wins}-${hits.length - wins} in those games` : '', table: hits.length ? gamesTable(sport, p, hits.slice(0, 100), s) : null,
-            note: `Regular season games.${hits.length > 100 ? ' Showing the latest 100.' : ''} ${all.gaps || ''}`, chips: [`${p.name} season high`, r.career ? `${p.name} career` : `${p.name} career ${r.threshold} ${s.words.find(w => !/s$/.test(w)) || s.words[0]} games`] };
+            note: `${sport === 'ncaa' ? 'Bowl games included.' : 'Regular season games.'}${hits.length > 100 ? ' Showing the latest 100.' : ''} ${all.gaps || ''}`, chips: [`${p.name} season high`, r.career ? `${p.name} career` : `${p.name} career ${r.threshold} ${s.words.find(w => !/s$/.test(w)) || s.words[0]} games`] };
     },
     async high(r) {
         const p = r.players[0], sport = p.sport, years = r.high === 'career' || r.career ? careerYears(await getCareer(p)) : [r.season], all = await seasonsOfGames(p, years); if (!all.length) throw new AskError(`${p.name} hasn’t played ${inSeason(sport, r.season)}.`);
         const s = r.stat ? fitStat(r.stat, p) : logColumns(sport, p, all).find(c => c.id !== 'min'), val = g => { const v = logValue(s, g.stats); return typeof v === 'number' ? v : -1; };
         const top = [...all].sort((a, b) => val(b) - val(a) || String(b.date).localeCompare(a.date)).slice(0, 10), g = top[0], isCareer = years.length > 1;
         if (val(g) < 0) throw new AskError(`ESPN’s game log for ${p.name} doesn’t break out that stat.`);
-        return { title: `${p.name}’s ${isCareer ? 'career' : 'season'} high${all.gaps ? ' in the games ESPN has' : ''} is ${val(g)} ${s.unit}, ${g.at === '@' ? 'at' : 'against'} ${g.opp} on ${new Date(g.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.`, who: p, meta: 'Top 10 games', table: gamesTable(sport, p, top, s), note: `Regular season games. ${all.gaps || ''}`, chips: [isCareer ? `${p.name} season high` : `${p.name} career high`, `${p.name} career`] };
+        return { title: `${p.name}’s ${isCareer ? 'career' : 'season'} high${all.gaps ? ' in the games ESPN has' : ''} is ${val(g)} ${s.unit}, ${g.at === '@' ? 'at' : 'against'} ${g.opp} on ${new Date(g.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.`, who: p, meta: 'Top 10 games', table: gamesTable(sport, p, top, s), note: `${sport === 'ncaa' ? 'Bowl games included.' : 'Regular season games.'} ${all.gaps || ''}`, chips: [isCareer ? `${p.name} season high` : `${p.name} career high`, `${p.name} career`] };
     },
     async compare(r) {
         const [a, b] = r.players, sport = a.sport; if (sport === 'ncaa') throw new AskError('I can’t compare college players yet. Ask about one at a time.');

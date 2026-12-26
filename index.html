@@ -1440,7 +1440,7 @@ function createDashWidget(widget, sport, players, config) {
                         <td style="font-family:var(--font-sans);font-weight:600;cursor:pointer;" onclick="showPlayerProfile(${p.id})"><div style="display:flex;align-items:center;gap:8px;">${favStarHtml(p.id)}${playerAvatarHtml(p, 28)}${p.name}</div></td>
                         <td>${p.team}</td>
                         <td><span class="position-tag">${p.pos}</span></td>
-                        ${keys.map(k => `<td>${p[k] !== undefined ? (typeof p[k] === 'number' && k !== 'per' && k !== 'war' && k !== 'hr' && k !== 'rbi' && k !== 'sb' && k !== 'ints' && k !== 'rec' && k !== 'targets' && p[k] < 1 ? p[k].toFixed(3) : p[k]) : '—'}</td>`).join('')}
+                        ${keys.map(k => `<td>${p[k] !== undefined ? (typeof p[k] === 'number' && k !== 'per' && k !== 'war' && k !== 'hr' && k !== 'rbi' && k !== 'sb' && k !== 'ints' && k !== 'rec' && k !== 'targets' && sport === 'mlb' && p[k] < 1 ? p[k].toFixed(3) : p[k]) : '—'}</td>`).join('')}
                         <td style="font-weight:700;color:var(--success);">${p.fantasyPts?.toFixed(1) || '—'}</td>
                         <td><button class="btn btn-sm btn-secondary" style="font-size:0.68rem;padding:2px 8px;" onclick="event.stopPropagation();quickCompare(${p.id},'${sport}')" title="Compare">⚖️</button></td>
                     </tr>
@@ -4573,9 +4573,8 @@ function showPlayerProfile(id) {
     State.currentSport = sport;
     document.querySelectorAll('.sport-pill').forEach(p => p.classList.toggle('active', p.dataset.sport === sport));
     document.getElementById('profileSportFilter').value = sport;
-    updateProfilePlayerList();
+    showView('player-profile'); // rebuilds the player list, so select the player after it
     document.getElementById('profilePlayerSelect').value = id;
-    showView('player-profile');
     renderPlayerProfile();
 }
 

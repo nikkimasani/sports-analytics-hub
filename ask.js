@@ -388,7 +388,7 @@ const ASK_RUN = {
         const p = r.players[0], sport = p.sport, s = fitStat(r.stat, p), years = r.career ? careerYears(await getCareer(p)) : [r.season], all = await seasonsOfGames(p, years);
         const hits = all.filter(g => { const v = logValue(s, g.stats); return typeof v === 'number' && v >= r.threshold; }), span = r.career ? 'in his career' : inSeason(sport, r.season);
         const wins = hits.filter(g => g.result === 'W').length;
-        return { title: `${p.name} has ${hits.length || 'no'} game${hits.length === 1 ? '' : 's'} with ${r.threshold}+ ${s.unit} ${span}, out of ${all.length} played.`, who: p, meta: hits.length ? `Team went ${wins}-${hits.length - wins} in those games` : '', table: hits.length ? gamesTable(sport, p, hits.slice(0, 100), s) : null,
+        return { title: `${p.name} has ${hits.length || 'no'} game${hits.length === 1 ? '' : 's'} with ${r.threshold}+ ${s.unit} ${span}, out of ${all.length} in ESPN’s game logs.`, who: p, meta: hits.length ? `Team went ${wins}-${hits.length - wins} in those games` : '', table: hits.length ? gamesTable(sport, p, hits.slice(0, 100), s) : null,
             note: `Regular season games.${hits.length > 100 ? ' Showing the latest 100.' : ''} ${all.gaps || ''}`, chips: [`${p.name} season high`, r.career ? `${p.name} career` : `${p.name} career ${r.threshold} ${s.words.find(w => !/s$/.test(w)) || s.words[0]} games`] };
     },
     async high(r) {

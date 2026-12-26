@@ -1,0 +1,8 @@
+<!doctype html><title>qa</title><pre id=o style="white-space:pre-wrap;font:12px monospace">running</pre><iframe id=f src="/" width=390 height=300></iframe><script>
+const o=document.getElementById('o');const sl=t=>new Promise(r=>setTimeout(r,t));
+(async()=>{const w=document.getElementById('f').contentWindow;await sl(4000);let L='';
+const ev=x=>w.eval(x);
+for(let i=0;i<60;i++){await sl(1000);try{if(['nba','nfl','ncaa'].every(s=>ev('LIVE_STATUS.'+s+'&&LIVE_STATUS.'+s+'.state')==='live'))break;}catch(e){}}
+for(const s of ['ncaa','nfl']){const a=ev(`PLAYERS.${s}.filter(p=>p.fantasyPts).sort((a,b)=>a.espnId-b.espnId).map(p=>p.name.split(' ').pop().slice(0,5)+p.gp+'/'+p.fantasyPts)`);L+=s+' '+a.length+' '+(s==='ncaa'?a.join(' '):a.slice(0,130).join(' '))+'\n\n'}
+o.textContent=L+'per missing '+ev(`PLAYERS.nba.filter(p=>p.gp&&p.per==null).map(p=>p.name+p.gp).join()`)+' ALL'+'FINISHED';})()
+</script>

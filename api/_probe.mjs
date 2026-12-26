@@ -1,26 +1,14 @@
-const A='https://site.api.espn.com',W='https://site.web.api.espn.com',F='https://lm-api-reads.fantasy.espn.com/apis/v3/games';
-const kona=(v)=>JSON.stringify({players:{limit:3,sortDraftRanks:{sortPriority:1,sortAsc:true,value:v}}});
-const T={
-nbaPI:[W+'/apis/fitt/v3/sports/basketball/nba/powerindex?region=us&lang=en&limit=50'],
-nbaPIa:[A+'/apis/fitt/v3/sports/basketball/nba/powerindex?region=us&lang=en&limit=50'],
-nflPI:[W+'/apis/fitt/v3/sports/football/nfl/powerindex?region=us&lang=en&limit=50'],
-nflPIa:[A+'/apis/fitt/v3/sports/football/nfl/powerindex?region=us&lang=en&limit=50'],
-mlbPI:[A+'/apis/fitt/v3/sports/baseball/mlb/powerindex?region=us&lang=en&limit=50'],
-nbaBy:[A+'/apis/common/v3/sports/basketball/nba/statistics/byathlete?region=us&lang=en&limit=3&page=1&season=2027&seasontype=2'],
-nbaByW:[W+'/apis/common/v3/sports/basketball/nba/statistics/byathlete?region=us&lang=en&limit=3&page=1&season=2027&seasontype=2'],
-mlbBy:[A+'/apis/common/v3/sports/baseball/mlb/statistics/byathlete?region=us&lang=en&limit=3&page=1&season=2026&seasontype=2&category=batting'],
-cfbBy:[A+'/apis/common/v3/sports/football/college-football/statistics/byathlete?region=us&lang=en&limit=3&page=1&season=2026&seasontype=2&category=passing'],
-mlbApi:['https://statsapi.mlb.com/api/v1/stats?stats=season&group=hitting&season=2026&sportId=1&playerPool=ALL&limit=3'],
-dkNba:['https://www.draftkings.com/lobby/getcontests?sport=NBA'],
-dkNfl:['https://www.draftkings.com/lobby/getcontests?sport=NFL'],
-fNba:[F+'/fba/seasons/2027/segments/0/leaguedefaults/1?view=kona_player_info',{'X-Fantasy-Filter':kona('STANDARD')}],
-fNfl:[F+'/ffl/seasons/2026/segments/0/leaguedefaults/3?view=kona_player_info',{'X-Fantasy-Filter':kona('PPR')}],
-fMlb:[F+'/flb/seasons/2027/segments/0/leaguedefaults/1?view=kona_player_info',{'X-Fantasy-Filter':kona('STANDARD')}],
-sbNba:[A+'/apis/site/v2/sports/basketball/nba/scoreboard?limit=1000&dates=20261020-20270415'],
-sbNfl:[A+'/apis/site/v2/sports/football/nfl/scoreboard?limit=1000&dates=20260901-20270115'],
-stNba:[A+'/apis/v2/sports/basketball/nba/standings?level=3'],
-};
-export async function onRequestGet({request}){const u=new URL(request.url),k=u.searchParams.get('k'),o=+(u.searchParams.get('o')||0),n=Math.min(+(u.searchParams.get('n')||400),40000);
-const one=async k=>{try{const[x,h]=T[k];const r=await fetch(x,{headers:{Accept:'application/json','User-Agent':'Mozilla/5.0',...h}});const t=await r.text();return{status:r.status,len:t.length,body:t.slice(o,o+n)}}catch(e){return{err:e.message}}};
-if(k){if(!T[k])return new Response('no',{status:400});return Response.json(await one(k))}
-const out={};for(const k of Object.keys(T)){out[k]=await one(k);out[k].body=(out[k].body||'').slice(0,90)}return Response.json(out)}
+const A='https://site.api.espn.com',F='https://lm-api-reads.fantasy.espn.com/apis/v3/games';
+const get=async(u,h)=>{const r=await fetch(u,{headers:{Accept:'application/json','User-Agent':'Mozilla/5.0',...h}});const t=await r.text();if(!r.ok)return{__s:r.status,t:t.slice(0,300)};const j=JSON.parse(t);j.__len=t.length;return j};
+const pi=async(s,l)=>{const j=await get(`${A}/apis/fitt/v3/sports/${s}/${l}/powerindex?region=us&lang=en&limit=50`);if(j.__s)return j;const{teams,...rest}=j;return{rest:Object.keys(rest),cats:j.categories,glossary:(j.glossary||[]).slice(0,40),n:teams.length,t:teams.filter((x,i)=>i<2||i==20).map(t=>({a:t.team.abbreviation,g:t.team.group,keys:Object.keys(t),categories:t.categories}))}};
+const proj=async(g,y,d,v,lim=2,off=0)=>{const j=await get(`${F}/${g}/seasons/${y}/segments/0/leaguedefaults/${d}?view=kona_player_info`,{'X-Fantasy-Filter':JSON.stringify({players:{limit:lim,offset:off,filterStatsForSourceIds:{value:[1]},sortDraftRanks:{sortPriority:1,sortAsc:true,value:v}}})});if(j.__s)return j;return{len:j.__len,p:j.players.map(p=>({n:p.player.fullName,id:p.player.id,s:p.player.stats.map(s=>({id:s.id,src:s.statSourceId,sp:s.statSplitTypeId,per:s.scoringPeriodId,y:s.seasonId,ap:s.appliedTotal,av:s.appliedAverage,st:JSON.stringify(s.stats).slice(0,700)}))}))}};
+const by=async(s,l,x)=>{const j=await get(`${A}/apis/common/v3/sports/${s}/${l}/statistics/byathlete?region=us&lang=en&page=1&limit=2&seasontype=2${x}`);if(j.__s)return j;return{len:j.__len,pg:j.pagination.count,season:j.requestedSeason?.year,cats:j.categories?.map(c=>[c.name,c.names]),a:j.athletes.map(a=>[a.athlete.displayName,a.athlete.teamShortName,a.categories.map(c=>[c.name,c.totals])])}};
+const sched=async(g,y)=>{const j=await get(`${F}/${g}/seasons/${y}?view=proTeamSchedules_wl`);if(j.__s)return j;const t=j.settings.proTeams;return{len:j.__len,n:t.length,t:t.slice(0,3).map(x=>({id:x.id,ab:x.abbrev,k:Object.keys(x),periods:Object.keys(x.proGamesByScoringPeriod||{}).length,g:Object.values(x.proGamesByScoringPeriod||{}).flat().slice(-2)}))}};
+const dk=async s=>{const j=await get(`https://www.draftkings.com/lobby/getcontests?sport=${s}`);if(j.__s)return j;const d=j.DraftGroups||[];return{k:Object.keys(j),n:d.length,first:d[0],d:d.map(x=>[x.DraftGroupId,x.GameTypeId,x.DraftGroupTag,x.StartDateEst,x.GameCount,x.ContestStartTimeSuffix,x.GameStyle?.Name]).slice(0,60),types:j.GameTypes?.map(t=>[t.GameTypeId,t.Name])}};
+const dt=async id=>{const j=await get(`https://api.draftkings.com/draftgroups/v1/draftgroups/${id}/draftables`);if(j.__s)return j;return{len:j.__len,k:Object.keys(j),n:j.draftables.length,d:j.draftables.slice(0,3),comp:j.competitions?.[0],pos:[...new Set(j.draftables.map(x=>x.position+'/'+x.rosterSlotId))]}};
+const rules=async id=>get(`https://api.draftkings.com/lineups/v1/gametypes/${id}/rules`);
+const T={nbaPI:()=>pi('basketball','nba'),nflPI:()=>pi('football','nfl'),cfbPI:()=>pi('football','college-football'),
+fNba:()=>proj('fba',2027,1,'STANDARD'),fNfl:()=>proj('ffl',2026,3,'PPR'),fMlb:()=>proj('flb',2026,1,'STANDARD'),fNba400:()=>proj('fba',2027,1,'STANDARD',400).then(x=>({len:x.len,n:x.p?.length,...x.__s&&x})),
+byNba:()=>by('basketball','nba','&season=2027&isqualified=false'),byMlbB:()=>by('baseball','mlb','&season=2026&isqualified=false&category=batting'),byMlbP:()=>by('baseball','mlb','&season=2026&isqualified=false&category=pitching&sort=pitching.strikeouts:desc'),byCfb:()=>by('football','college-football','&season=2026&isqualified=false&sort=passing.passingYards:desc'),byNfl:()=>by('football','nfl','&season=2026&isqualified=false&sort=passing.passingYards:desc'),
+sNba:()=>sched('fba',2027),sNfl:()=>sched('ffl',2026),sMlb:()=>sched('flb',2027),sMlb6:()=>sched('flb',2026),dkNba:()=>dk('NBA'),dkNfl:()=>dk('NFL'),dkCfb:()=>dk('CFB'),dt:()=>dt(158833),r70:()=>rules(70),r1:()=>rules(1)};
+export async function onRequestGet({request}){const k=new URL(request.url).searchParams.get('k');const out={};for(const x of(k||'').split(','))if(T[x])try{out[x]=await T[x]()}catch(e){out[x]={err:e.message}}return Response.json(out)}

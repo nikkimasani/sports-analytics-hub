@@ -371,7 +371,7 @@ export function compactSchedule(json) {
     const c = e.competitions?.[0], us = c?.competitors?.find(x => String(x.team?.id) === id), them = c?.competitors?.find(x => String(x.team?.id) !== id);
     if (!us || !them) return null;
     const done = !!c.status?.type?.completed;
-    return { date: e.date, tbd: c.timeValid === false, home: us.homeAway === 'home', opp: them.team.abbreviation, oppName: them.team.displayName, done, won: done ? !!us.winner : null,
+    return { date: e.date, tbd: c.timeValid === false, home: us.homeAway === 'home', neutral: !!c.neutralSite, opp: them.team.abbreviation, oppName: them.team.displayName, done, won: done ? !!us.winner : null,
       us: done ? us.score?.value ?? null : null, them: done ? them.score?.value ?? null : null, tv: c.broadcasts?.[0]?.media?.shortName || '' };
   }).filter(Boolean);
 }
@@ -475,7 +475,7 @@ export async function onRequestGet({ request }) {
     return live(await recentGames(sport, league, athleteId, url.searchParams.get('all') ? 200 : undefined, season), endpoint);
   }
   if (endpoint === 'power-index') return live(await powerIndex(sport, league), endpoint);
-  if (endpoint === 'fantasy-proj') return live(await fantasyProj(sport, league, Math.min(Math.max(parseInt(url.searchParams.get('offset')) || 0, 0), 900)), endpoint);
+  if (endpoint === 'fantasy-proj') return live(await fantasyProj(sport, league, Math.min(Math.max(parseInt(url.searchParams.get('offset')) || 0, 0), 1500)), endpoint);
   if (endpoint === 'pro-schedule') return live(await proSchedule(sport, league), endpoint);
   if (endpoint === 'league-stats') {
     const sort = url.searchParams.get('sort') || '';
@@ -484,7 +484,7 @@ export async function onRequestGet({ request }) {
   if (endpoint === 'team-stats') return live(await teamStats(sport, league, season), endpoint);
   if (endpoint === 'career') {
     if (!/^\d{1,12}$/.test(athleteId || '')) return Response.json({ error: 'career requires athleteId' }, { status: 400, headers: CORS_HEADERS });
-    const categories = compactCareer(await getJson(`${ESPN_HOSTS[0]}/apis/common/v3/sports/${sport}/${league}/athletes/${athleteId}/stats?region=us&lang=en`));
+    const categories = compactCareer(await getJson(`${ESPN_HOSTS[0]}/apis/common/v3/sports/${sport}/${league}/athletes/${athleteId}/stats?region=us&lang=en${url.searchParams.get('table') === 'pitching' ? '&category=pitching' : ''}`));
     return live(categories.length ? { categories } : null, endpoint);
   }
   if (endpoint === 'team-schedule') {

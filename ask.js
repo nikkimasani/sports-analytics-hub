@@ -59,13 +59,13 @@ const ASK_STATS = {
         defStat('sb', ['stolen bases', 'stolen base', 'steals', 'sb'], 'SB', 'stolen bases', 'total', { lg: 'batting.stolenBases', car: ['career-batting', 'stolenBases'], log: 'stolenBases', team: 'batting.stolenBases', live: 'sb' }),
         defStat('2b', ['doubles'], '2B', 'doubles', 'total', { lg: 'batting.doubles', car: ['career-batting', 'doubles'], log: 'doubles', team: 'batting.doubles' }),
         defStat('3b', ['triples'], '3B', 'triples', 'total', { lg: 'batting.triples', car: ['career-batting', 'triples'], log: 'triples', team: 'batting.triples' }),
-        defStat('era', ['earned run average', 'era'], 'ERA', 'ERA', 'rate', { lg: 'pitching.ERA', car: ['career-pitching', 'ERA'], team: 'pitching.ERA', live: 'era', low: true, dec: 2, arm: true }),
-        defStat('whip', ['whip'], 'WHIP', 'WHIP', 'rate', { lg: 'pitching.WHIP', car: ['career-pitching', 'WHIP'], team: 'pitching.WHIP', live: 'whip', low: true, dec: 2, arm: true }),
-        defStat('k', ['strikeouts', 'strikeout', 'ks', 'punchouts'], 'K', 'strikeouts', 'total', { lg: 'pitching.strikeouts', car: ['career-pitching', 'strikeouts'], log: 'strikeouts', team: 'pitching.strikeouts', live: 'so', arm: true, bat: { lg: 'batting.strikeouts', car: ['career-batting', 'strikeouts'] } }),
-        defStat('sv', ['saves', 'save', 'closer', 'closers'], 'SV', 'saves', 'total', { lg: 'pitching.saves', car: ['career-pitching', 'saves'], team: 'pitching.saves', arm: true }),
-        defStat('w', ['wins', 'winningest pitcher'], 'W', 'wins', 'total', { lg: 'pitching.wins', car: ['career-pitching', 'wins'], live: 'wins', arm: true }),
-        defStat('ip', ['innings pitched', 'innings'], 'IP', 'innings', 'total', { lg: 'pitching.innings', car: ['career-pitching', 'innings'], live: 'ip', arm: true }),
-        defStat('war', ['wins above replacement', 'war'], 'WAR', 'WAR', 'total', { lg: 'batting.WARBR', car: ['career-batting', 'WARBR'], live: 'war', dec: 1, armAlt: { lg: 'pitching.WARBR', car: ['career-pitching', 'WARBR'] } }),
+        defStat('era', ['earned run average', 'era'], 'ERA', 'ERA', 'rate', { lg: 'pitching.ERA', car: ['pitching', 'ERA'], team: 'pitching.ERA', live: 'era', low: true, dec: 2, arm: true }),
+        defStat('whip', ['whip'], 'WHIP', 'WHIP', 'rate', { lg: 'pitching.WHIP', car: ['pitching', 'WHIP'], team: 'pitching.WHIP', live: 'whip', low: true, dec: 2, arm: true }),
+        defStat('k', ['strikeouts', 'strikeout', 'ks', 'punchouts'], 'K', 'strikeouts', 'total', { lg: 'pitching.strikeouts', car: ['pitching', 'strikeouts'], log: 'strikeouts', team: 'pitching.strikeouts', live: 'so', arm: true, bat: { lg: 'batting.strikeouts', car: ['career-batting', 'strikeouts'] } }),
+        defStat('sv', ['saves', 'save', 'closer', 'closers'], 'SV', 'saves', 'total', { lg: 'pitching.saves', car: ['pitching', 'saves'], team: 'pitching.saves', arm: true }),
+        defStat('w', ['wins', 'winningest pitcher'], 'W', 'wins', 'total', { lg: 'pitching.wins', car: ['pitching', 'wins'], live: 'wins', arm: true }),
+        defStat('ip', ['innings pitched', 'innings'], 'IP', 'innings', 'total', { lg: 'pitching.innings', car: ['pitching', 'innings'], live: 'ip', arm: true }),
+        defStat('war', ['wins above replacement', 'war'], 'WAR', 'WAR', 'total', { lg: 'batting.WARBR', car: ['career-batting', 'WARBR'], live: 'war', dec: 1, armAlt: { lg: 'pitching.WARBR', car: ['pitching', 'WARBR'] } }),
         defStat('bb', ['walks', 'walk'], 'BB', 'walks', 'total', { lg: 'batting.walks', car: ['career-batting', 'walks'], log: 'walks', team: 'batting.walks' }),
         defStat('h', ['hits', 'hit'], 'H', 'hits', 'total', { lg: 'batting.hits', car: ['career-batting', 'hits'], log: 'hits', team: 'batting.hits' }),
         defStat('r', ['runs scored', 'runs', 'run', 'scoring'], 'R', 'runs', 'total', { lg: 'batting.runs', car: ['career-batting', 'runs'], log: 'runs', team: 'batting.runs', live: 'r' }),
@@ -143,7 +143,7 @@ function parseQuestion(raw, ctx) {
     if (take(/\bin wins\b|\bin a win\b/)) r.res = 'W'; else if (take(/\bin (losses|a loss)\b/)) r.res = 'L';
     if ((m = take(new RegExp(`\\bin (${MONTHS.join('|')})\\b`)))) r.month = MONTHS.indexOf(m[1]);
     if ((m = take(/\btop (\d{1,2})\b/))) r.top = Math.min(50, Number(m[1]));
-    if (/\b(fewest|lowest|worst|least)\b/.test(text)) r.flip = true;
+    r.lowWord = /\b(fewest|lowest|least)\b/.test(text); r.worst = /\bworst\b/.test(text); r.highWord = /\bhighest\b/.test(text);
     if (take(/\brookies?\b/)) r.rookie = true;
     if (/\b(total)\b/.test(text)) r.total = true;
     if (/\bper game\b|\baverag|\bavg\b/.test(text)) r.perGame = true;
@@ -172,7 +172,7 @@ function parseQuestion(raw, ctx) {
         const hits = teamWords.get(w).filter(x => !r.sport || x.t.sport === r.sport).sort((a, b) => (b.t.sport === rough) - (a.t.sport === rough) || (b.t.sport === current) - (a.t.sport === current) || b.weight - a.weight);
         if (!hits.length) continue;
         const pos = text.search(wordRe(w));
-        r.teams.push({ t: hits[0].t, pos }); r.teamAlts = hits.slice(1).filter(x => x.t.sport !== hits[0].t.sport).map(x => x.t);
+        r.teams.push({ t: hits[0].t, pos }); r.teamAlts = hits.slice(1).filter(x => x.weight >= 1 && x.t.sport !== hits[0].t.sport).map(x => x.t);
         text = text.replace(wordRe(w), '$1 ~ ');
     }
     r.teams.sort((a, b) => a.pos - b.pos); r.teams = r.teams.map(x => x.t);
@@ -182,8 +182,9 @@ function parseQuestion(raw, ctx) {
         const hit = !ASK_FILLER.has(w) && !NOT_NAMES.has(w) && people.byWord.get(w);
         if (!hit || r.players.length >= 2) return w;
         if (['nba', 'nfl', 'mlb'].some(s => ASK_STATS[s].some(x => x.words.includes(w)))) return w;
-        const want = r.sport || r.teams[0]?.sport, list = [...hit].filter(p => !want || p.sport === want).sort((a, b) => b.score + (b.sport === current ? 250 : 0) - a.score - (a.sport === current ? 250 : 0));
+        const want = r.sport || r.teams[0]?.sport, fame = p => p.score + (p.sport === current ? 250 : 0) + (p.key.endsWith(' ' + w) ? 400 : 0), list = [...hit].filter(p => !want || p.sport === want).sort((a, b) => fame(b) - fame(a));
         if (!list.length) return w;
+        const mate = r.players[0], same = mate && list.find(p => p.sport === mate.sport); if (same) list.splice(list.indexOf(same), 1), list.unshift(same);
         r.players.push(list[0]); list.slice(1, 4).forEach(x => r.alts.push(x));
         return '~';
     }).join(' ') + ' ';
@@ -241,7 +242,9 @@ const askTeams = () => fcOnce('askTeams', async () => {
     out.ncaa = await getPowerIndex('ncaa').then(d => d.teams.map(t => ({ id: t.id, ab: t.ab, name: t.name, short: t.short, logo: t.logo }))).catch(() => []);
     return out;
 }, 60 * 60 * 1000);
-const getCareer = p => fcOnce(`car${p.sport}${p.id}`, async () => (await liveGet(p.sport, 'career', `&athleteId=${p.id}`)).categories);
+const getCareer = (p, arm) => fcOnce(`car${p.sport}${p.id}${arm ? 'arm' : ''}`, async () => (await liveGet(p.sport, 'career', `&athleteId=${p.id}${arm ? '&table=pitching' : ''}`)).categories);
+// Two-way players and pitchers who also batted: get the table that has the stat
+async function careerFor(p, s) { const cats = await getCareer(p); if (p.sport !== 'mlb' || !s?.arm || cats.some(c => c.name.includes('pitching'))) return cats; try { const more = await getCareer(p, true); return more.some(c => c.name.includes('pitching')) ? more : cats; } catch { return cats; } }
 const getLeague = (sport, season, sort, extra = '') => fcOnce(`lg${sport}${season}${sort}${extra}`, () => liveGet(sport, 'league-stats', `&season=${season}&sort=${sort}${extra}`));
 const getTeamStats = (sport, season) => fcOnce(`ts${sport}${season}`, () => liveGet(sport, 'team-stats', `&season=${season}`));
 const personOf = p => ({ name: p.name, headshot: p.live?.headshot || `https://a.espncdn.com/i/headshots/${p.sport === 'ncaa' ? 'college-football' : p.sport}/players/full/${p.id}.png` });
@@ -267,6 +270,7 @@ const toNum = v => v === undefined ? undefined : parseFloat(String(v).replace(/,
 function careerValue(sport, cats, s, row, total) {
     const spec = total && s.carTot ? s.carTot : s.car; if (!spec) return undefined;
     const vals = careerCell(cats, spec, row).map(toNum);
+    if (row === 'career' && s.kind === 'total' && (!vals.length || vals[0] === undefined || Number.isNaN(vals[0]))) { const each = careerYears(cats).map(y => careerValue(sport, cats, s, y)).filter(v => v !== undefined && !Number.isNaN(v)); return each.length ? each.reduce((a, b) => a + b, 0) : undefined; } // no career line given (WAR)
     if (!vals.length || vals.every(v => v === undefined)) return undefined;
     if (vals.length === 1) return vals[0];
     const gps = careerCell(cats, [spec[0] === 'totals' || spec[0] === 'misc' ? 'averages' : spec[0], 'gamesPlayed'], row).map(v => toNum(v) || 0);
@@ -274,7 +278,7 @@ function careerValue(sport, cats, s, row, total) {
     if (s.kind === 'total' || (total && s.carTot)) return vals.reduce((a, b) => a + (b || 0), 0);
     const g = gps.reduce((a, b) => a + b, 0) || 1; return vals.reduce((a, b, i) => a + (b || 0) * gps[i], 0) / g;
 }
-const careerGames = (cats, table, row) => careerCell(cats, [table, 'gamesPlayed'], row).map(toNum).reduce((a, b) => a + (b || 0), 0);
+const careerGames = (cats, table, row) => { const g = careerCell(cats, [table, 'gamesPlayed'], row).map(v => toNum(v) || 0), all = g.reduce((a, b) => a + b, 0); return g.length > 2 && g.some(x => x === all - x) ? all / 2 : all; }; // traded players also get a combined row
 const careerYears = cats => [...new Set(cats.flatMap(c => c.rows.map(r => r.year)))].filter(Boolean).sort((a, b) => a - b);
 const careerTeam = (cats, year) => [...new Set(cats.flatMap(c => c.rows.filter(r => r.year === year).map(r => r.team)).filter(Boolean))].join(', ');
 function linesFor(sport, p) {
@@ -282,7 +286,7 @@ function linesFor(sport, p) {
     return ids.map(id => fitStat(ASK_STATS[sport].find(s => s.id === id), p));
 }
 const tableOf = (sport, s) => sport === 'nba' ? 'averages' : s.car[0] === 'scoring' ? '' : s.car[0];
-const historyNote = (sport, cats) => careerYears(cats)[0] <= HISTORY_START[sport] ? `ESPN’s tables start in ${sLabel(sport, HISTORY_START[sport])}, so earlier seasons may be missing.` : '';
+const RARE_START = 1996; // ESPN didn't count double-doubles and triple-doubles before 1995-96
 
 /* ---------- Game logs ---------- */
 function logValue(s, stats) {
@@ -310,10 +314,16 @@ function gamesTable(sport, p, games, hl) {
         rows: games.map(g => [svDate(g.date) + (new Date(g.date).getFullYear() !== new Date().getFullYear() ? ` ${new Date(g.date).getFullYear()}` : ''), `${g.at || ''} ${g.opp}`, `${g.result} ${g.score || ''}`, ...cols.map(c => show(logValue(c, g.stats)))].map(x => svEsc(String(x)))) };
 }
 async function seasonsOfGames(p, years) {
-    const out = []; let missed = 0;
-    await pool(years, 5, async y => { try { const d = await getGameLog(p.sport, p.id, y); d.games.forEach(g => out.push({ ...g, year: y })); } catch { missed++; } });
+    const out = [], got = {}; let missed = 0;
+    await pool(years, 5, async y => { try { const d = await getGameLog(p.sport, p.id, y); got[y] = d.games.length; d.games.forEach(g => out.push({ ...g, year: y })); } catch { missed++; } });
     if (missed) throw new AskError(`ESPN didn’t return ${missed} of his ${years.length} seasons, so the count would be wrong. Try again in a minute.`);
-    return out.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    out.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    if (years.length > 1) { // ESPN has no game-by-game record for some older seasons: say which
+        const none = [...years].sort((a, b) => a - b).filter(y => !got[y]);
+        if (none.length) out.gaps = `ESPN has no game logs for ${none.length === 1 ? sLabel(p.sport, none[0]) : `${none.length} of his seasons (${sLabel(p.sport, none[0])} to ${sLabel(p.sport, none[none.length - 1])})`}, so those games aren’t counted.`;
+        if (none.length > years.length / 2) throw new AskError(`ESPN has game logs for only ${years.length - none.length} of ${p.name}’s ${years.length} seasons, not enough to answer that.`);
+    }
+    return out;
 }
 
 /* ---------- Answers ---------- */
@@ -324,10 +334,11 @@ const ASK_RUN = {
     async player(r) {
         const p = r.players[0], sport = p.sport;
         if (sport === 'ncaa') return collegePlayer(p, r);
-        const cats = await getCareer(p), years = careerYears(cats); let y = r.season, moved = '';
+        const cats = await careerFor(p, r.stat && fitStat(r.stat, p)), years = careerYears(cats); let y = r.season, moved = '';
         if (!years.length) throw new AskError(`ESPN has no season stats for ${p.name}.`);
         if (!years.includes(y)) { if (r.year || r.yearOffset) throw new AskError(`${p.name} has no ${sLabel(sport, y)} stats on ESPN. ${years.length > 1 ? `His seasons there run from ${sLabel(sport, years[0])} to ${sLabel(sport, years[years.length - 1])}.` : ''}`); if (!p.live) return ASK_RUN.career(r); y = years[years.length - 1]; moved = `He hasn’t played ${inSeason(sport, r.season)}, so this is ${sLabel(sport, y)}.`; }
-        const now = y === currentSeasonYearClient(sport), lines = linesFor(sport, p), s = r.stat && !r.stat.teamOnly ? fitStat(r.stat, p) : null;
+        const now = y === currentSeasonYearClient(sport), lines = linesFor(sport, r.stat?.arm && cats.some(c => c.name === 'pitching') ? { ...p, pos: 'SP' } : p), s = r.stat && !r.stat.teamOnly ? fitStat(r.stat, p) : null;
+        if (s && (s.id === 'td' || s.id === 'dd') && y < RARE_START) throw new AskError(`ESPN didn’t count ${s.unit} before 1995-96.`);
         const main = s || lines[0], total = r.total && !!main.carTot; let v = careerValue(sport, cats, main, y, total);
         const gp = careerGames(cats, tableOf(sport, main), y);
         if (v === undefined) throw new AskError(`ESPN doesn’t list ${main.unit} for ${p.name} ${inSeason(sport, y)}.`);
@@ -341,8 +352,9 @@ const ASK_RUN = {
     },
     async career(r) {
         const p = r.players[0], sport = p.sport; if (sport === 'ncaa') return collegePlayer(p, r);
-        const cats = await getCareer(p), years = careerYears(cats), lines = linesFor(sport, p); if (!years.length) throw new AskError(`ESPN has no season stats for ${p.name}.`);
+        const cats = await careerFor(p, r.stat && fitStat(r.stat, p)), years = careerYears(cats), lines = linesFor(sport, r.stat?.arm && cats.some(c => c.name === 'pitching') ? { ...p, pos: 'SP' } : p); if (!years.length) throw new AskError(`ESPN has no season stats for ${p.name}.`);
         const s = r.stat && !r.stat.teamOnly ? fitStat(r.stat, p) : null, main = s || lines[0];
+        if ((main.id === 'td' || main.id === 'dd') && years[0] < RARE_START) throw new AskError(`ESPN didn’t count ${main.unit} before 1995-96, so a career number for ${p.name} would be wrong.`);
         const avg = careerValue(sport, cats, main, 'career'), tot = main.carTot ? careerValue(sport, cats, main, 'career', true) : undefined;
         if (avg === undefined) throw new AskError(`ESPN doesn’t list career ${main.unit} for ${p.name}.`);
         const active = years.includes(currentSeasonYearClient(sport));
@@ -350,7 +362,7 @@ const ASK_RUN = {
         const row = yy => [yy === 'career' ? 'Career' : sLabel(sport, yy), yy === 'career' ? '' : careerTeam(cats, yy) || '—', careerGames(cats, sport === 'nba' ? 'averages' : lines[0].car[0], yy) || '—', ...lines.map(l => askVal(l, careerValue(sport, cats, l, yy)))].map(x => svEsc(String(x)));
         const nums = years.map(y => careerValue(sport, cats, main, y) ?? 0);
         return { title, who: p, meta: `${years.length} seasons, ${sLabel(sport, years[0])} to ${sLabel(sport, years[years.length - 1])}`, stats: lines.map(l => [l.label, askVal(l, careerValue(sport, cats, l, 'career'))]), bars: { label: `${colName(main)} by season`, items: years.map((y, i) => [String(y).slice(-2), nums[i], sLabel(sport, y)]), stat: main },
-            table: { head: ['Season', 'Team', 'GP', ...lines.map(l => l.label)], hl: s ? 3 + lines.findIndex(l => l.id === s.id) : -1, rows: [row('career'), ...[...years].reverse().map(row)] }, note: historyNote(sport, cats), chips: [`${p.name} career high`, ...(active ? [`${p.name} last 10 games`] : [])] };
+            table: { head: ['Season', 'Team', 'GP', ...lines.map(l => l.label)], hl: s ? 3 + lines.findIndex(l => l.id === s.id) : -1, rows: [row('career'), ...[...years].reverse().map(row)] }, note: '', chips: [`${p.name} career high`, ...(active ? [`${p.name} last 10 games`] : [])] };
     },
     async games(r) {
         const p = r.players[0], sport = p.sport, opp = r.teams[0];
@@ -370,21 +382,21 @@ const ASK_RUN = {
             : `${p.name} ${s.kind === 'rate' ? `shot ${v.toFixed(1)}${s.unit}` : `averaged ${v.toFixed(1)} ${s.unit}`} ${r.lastN ? `over his last ${g.length} games` : `in ${g.length} games`}${why.length ? ' ' + why.join(' ') : ''}${r.lastN && !why.length ? '' : ` ${span}`}.`;
         return { title, who: p, meta: `Team went ${wins}-${g.length - wins} in ${one ? 'this game' : 'these games'}`, stats: cols.map(c => { const a = logAverage(c, g); return [c.label, a === undefined ? '—' : one ? String(logValue(c, g[0].stats)) : a.toFixed(1)]; }),
             bars: one ? null : { label: `${s.unit}, oldest to newest`, items: [...g].slice(0, 40).reverse().map(x => { const n = logValue(s, x.stats); return [x.opp, Array.isArray(n) ? (n[1] ? n[0] / n[1] * 100 : 0) : n || 0, `${svDate(x.date)} ${x.at} ${x.opp}`]; }), stat: { ...s, kind: 'total' } },
-            table: gamesTable(sport, p, g.slice(0, 100), r.stat ? s : null), note: 'Regular season games.', chips: [`${p.name} this season`, ...(opp ? [`${p.name} career vs ${opp.short}`] : [`${p.name} at home`, `${p.name} on the road`])] };
+            table: gamesTable(sport, p, g.slice(0, 100), r.stat ? s : null), note: `Regular season games. ${all.gaps || ''}`, chips: [`${p.name} this season`, ...(opp ? [`${p.name} career vs ${opp.short}`] : [`${p.name} at home`, `${p.name} on the road`])] };
     },
     async threshold(r) {
         const p = r.players[0], sport = p.sport, s = fitStat(r.stat, p), years = r.career ? careerYears(await getCareer(p)) : [r.season], all = await seasonsOfGames(p, years);
         const hits = all.filter(g => { const v = logValue(s, g.stats); return typeof v === 'number' && v >= r.threshold; }), span = r.career ? 'in his career' : inSeason(sport, r.season);
         const wins = hits.filter(g => g.result === 'W').length;
         return { title: `${p.name} has ${hits.length || 'no'} game${hits.length === 1 ? '' : 's'} with ${r.threshold}+ ${s.unit} ${span}, out of ${all.length} played.`, who: p, meta: hits.length ? `Team went ${wins}-${hits.length - wins} in those games` : '', table: hits.length ? gamesTable(sport, p, hits.slice(0, 100), s) : null,
-            note: `Regular season games.${hits.length > 100 ? ' Showing the latest 100.' : ''} ${r.career ? historyNote(sport, await getCareer(p)) : ''}`, chips: [`${p.name} season high`, r.career ? `${p.name} career` : `${p.name} career ${r.threshold} ${s.words.find(w => !/s$/.test(w)) || s.words[0]} games`] };
+            note: `Regular season games.${hits.length > 100 ? ' Showing the latest 100.' : ''} ${all.gaps || ''}`, chips: [`${p.name} season high`, r.career ? `${p.name} career` : `${p.name} career ${r.threshold} ${s.words.find(w => !/s$/.test(w)) || s.words[0]} games`] };
     },
     async high(r) {
         const p = r.players[0], sport = p.sport, years = r.high === 'career' || r.career ? careerYears(await getCareer(p)) : [r.season], all = await seasonsOfGames(p, years); if (!all.length) throw new AskError(`${p.name} hasn’t played ${inSeason(sport, r.season)}.`);
         const s = r.stat ? fitStat(r.stat, p) : logColumns(sport, p, all).find(c => c.id !== 'min'), val = g => { const v = logValue(s, g.stats); return typeof v === 'number' ? v : -1; };
         const top = [...all].sort((a, b) => val(b) - val(a) || String(b.date).localeCompare(a.date)).slice(0, 10), g = top[0], isCareer = years.length > 1;
         if (val(g) < 0) throw new AskError(`ESPN’s game log for ${p.name} doesn’t break out that stat.`);
-        return { title: `${p.name}’s ${isCareer ? 'career' : 'season'} high is ${val(g)} ${s.unit}, ${g.at === '@' ? 'at' : 'against'} ${g.opp} on ${new Date(g.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.`, who: p, meta: 'Top 10 games', table: gamesTable(sport, p, top, s), note: `Regular season games. ${isCareer ? historyNote(sport, await getCareer(p)) : ''}`, chips: [isCareer ? `${p.name} season high` : `${p.name} career high`, `${p.name} career`] };
+        return { title: `${p.name}’s ${isCareer ? 'career' : 'season'} high${all.gaps ? ' in the games ESPN has' : ''} is ${val(g)} ${s.unit}, ${g.at === '@' ? 'at' : 'against'} ${g.opp} on ${new Date(g.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.`, who: p, meta: 'Top 10 games', table: gamesTable(sport, p, top, s), note: `Regular season games. ${all.gaps || ''}`, chips: [isCareer ? `${p.name} season high` : `${p.name} career high`, `${p.name} career`] };
     },
     async compare(r) {
         const [a, b] = r.players, sport = a.sport; if (sport === 'ncaa') throw new AskError('I can’t compare college players yet. Ask about one at a time.');
@@ -395,10 +407,10 @@ const ASK_RUN = {
         let wins = [0, 0]; const rows = lines.map(l => { const x = careerValue(sport, ca, l, row), z = careerValue(sport, cb, l, row), low = l.low || (l.id === 'int' && a.pos === 'QB'); const w = x === undefined || z === undefined || x === z ? -1 : (x > z) !== !!low ? 0 : 1; if (w >= 0) wins[w]++; return [l.label, w === 0 ? `<b class="ask-win">${askVal(l, x)}</b>` : askVal(l, x), w === 1 ? `<b class="ask-win">${askVal(l, z)}</b>` : askVal(l, z)]; });
         rows.unshift(['GP', careerGames(ca, sport === 'nba' ? 'averages' : lines[0].car[0], row) || '—', careerGames(cb, sport === 'nba' ? 'averages' : lines[0].car[0], row) || '—']);
         const m = r.stat ? lines.find(l => l.id === r.stat.id) : lines[0], va = careerValue(sport, ca, m, row), vb = careerValue(sport, cb, m, row), when = career ? 'for their careers' : inSeason(sport, row);
-        return { title: va === vb ? `${a.name} and ${b.name} are even in ${colName(m)} ${when}, at ${askVal(m, va)}.` : `${(((va ?? -1) > (vb ?? -1)) !== !!m.low) ? a.name : b.name} has the edge in ${colName(m)} ${when}, ${askVal(m, ((va ?? -1) > (vb ?? -1)) !== !!m.low ? va : vb)} to ${askVal(m, ((va ?? -1) > (vb ?? -1)) !== !!m.low ? vb : va)}.`, two: [a, b], table: { head: ['', svEsc(a.name), svEsc(b.name)], rows, compare: true }, note: career ? historyNote(sport, [...ca, ...cb]) : '', chips: [career ? '' : `${a.name} vs ${b.name} career`, `${a.name} last 10 games`, `${b.name} last 10 games`].filter(Boolean) };
+        return { title: va === vb ? `${a.name} and ${b.name} are even in ${colName(m)} ${when}, at ${askVal(m, va)}.` : `${(((va ?? -1) > (vb ?? -1)) !== !!m.low) ? a.name : b.name} has the edge in ${colName(m)} ${when}, ${askVal(m, ((va ?? -1) > (vb ?? -1)) !== !!m.low ? va : vb)} to ${askVal(m, ((va ?? -1) > (vb ?? -1)) !== !!m.low ? vb : va)}.`, two: [a, b], table: { head: ['', svEsc(a.name), svEsc(b.name)], rows, compare: true }, chips: [career ? '' : `${a.name} vs ${b.name} career`, `${a.name} last 10 games`, `${b.name} last 10 games`].filter(Boolean) };
     },
     async leaders(r) {
-        const sport = r.sport, s0 = r.stat, n = r.top || 10, t = r.teams[0], s = r.pos?.includes('QB') && s0.qb ? { ...s0, ...s0.qb } : s0; let low = !!s.low !== !!r.flip;
+        const sport = r.sport, s0 = r.stat, n = r.top || 10, t = r.teams[0], s = r.pos?.includes('QB') && s0.qb ? { ...s0, ...s0.qb } : s0; const low = r.lowWord ? true : r.worst ? !s.low : r.highWord ? false : !!s.low, odd = low !== !!s.low; // odd: asked for the bad end of the list
         if (!r.current && r.season < (HISTORY_START[sport] || 9999)) throw new AskError(sport === 'ncaa' ? 'College leaders are only available for this season.' : `ESPN’s league tables start in ${sLabel(sport, HISTORY_START[sport])}.`);
         if (r.season > currentSeasonYearClient(sport)) throw new AskError('That season hasn’t been played yet.');
         if (s.teamOnly) return ASK_RUN.teamrank(r);
@@ -421,7 +433,7 @@ const ASK_RUN = {
         rows = rows.slice(0, n); if (!rows.length) throw new AskError(`ESPN has no ${s.unit} leaders for that.`);
         const a = rows[0], b = rows[1], label = pg || (s.kind === 'avg' && !total) ? `${s.unit} per game` : s.kind === 'rate' && /^%/.test(s.unit) ? s.unit.slice(2) : s.unit, over = isOver(sport) || !r.current;
         const group = [r.rookie ? 'rookies' : '', r.posWord || ''].filter(Boolean).join(' ').replace('rookies ', 'rookie '), where = t ? `the ${t.short}` : group ? `${sport === 'ncaa' ? 'college' : `${sport.toUpperCase()}`} ${group}` : sport === 'ncaa' ? 'college football' : `the ${sport.toUpperCase()}`;
-        const title = `${a.p.name} ${r.flip ? (over ? 'had the ' + (s.low ? 'highest' : 'lowest') : 'has the ' + (s.low ? 'highest' : 'lowest')) + ` mark in ${where}: ${a.v} ${label}` : `${over ? 'led' : 'leads'} ${where} with ${a.v}${/^%/.test(s.unit) ? '%' : ''} ${label}`} ${r.current && over ? `in ${sLabel(sport, r.season)}` : inSeason(sport, r.season)}${b && !r.flip ? `, ahead of ${b.p.name} (${b.v})` : ''}.`;
+        const title = `${a.p.name} ${odd ? `${over ? 'had' : 'has'} the ${low ? 'lowest' : 'highest'} mark in ${where}: ${a.v} ${label}` : `${over ? 'led' : 'leads'} ${where} with ${s.kind === 'rate' && !/^%/.test(s.unit) ? 'a ' : ''}${a.v}${/^%/.test(s.unit) ? '%' : ''} ${label}`} ${r.current && over ? `in ${sLabel(sport, r.season)}` : inSeason(sport, r.season)}${b && !odd ? `, ahead of ${b.p.name} (${b.v})` : ''}.`;
         const person = { name: a.p.name, sport, id: a.p.espnId || a.p.id, live: a.p.espnId ? a.p : { headshot: a.p.headshot }, pos: a.p.pos };
         return { title, who: person, meta: `${a.p.team} · ${a.p.pos}`, table: { head: ['#', 'Player', 'Team', 'GP', total ? `Total ${s.label}` : pg ? `${s.label}/G` : s.label], hl: 4, rows: rows.map((x, i) => [i + 1, cell(x.p), svEsc(x.p.team), svEsc(String(x.gp ?? '—')), svEsc(String(x.v))]) }, note, chips: [`${a.p.name} last 10 games`, `${sport.toUpperCase()} ${label.replace(' per game', '')} leaders ${sLabel(sport, r.season - 1)}`, b ? `${a.p.name} vs ${b.p.name}` : ''].filter(Boolean) };
     },
@@ -431,13 +443,13 @@ const ASK_RUN = {
         const [rate, sched] = await Promise.all([getRatings(sport), liveGet(sport, 'team-schedule', `&team=${t.id}`)]);
         const x = rate.find(y => y.id === t.id), done = sched.games.filter(g => g.done).reverse(), next = sched.games.find(g => !g.done), rank = [...rate].filter(y => y.rating != null).sort((a, b) => b.rating - a.rating).findIndex(y => y.id === t.id) + 1;
         const rec = x ? `${x.w}-${x.l}${x.t ? '-' + x.t : ''}` : sched.record, over = isOver(sport) && !next;
-        return { title: `The ${t.name} ${over ? 'finished' : 'are'} ${rec}${rank && rate.length > 20 ? ` and rank ${ord(rank)} of ${rate.length} in ${sport === 'mlb' ? 'run difference' : `ESPN’s ${FC_MODEL[sport].index}`}` : ''}.`, team: t, meta: next ? `Next: ${next.home ? 'vs' : 'at'} ${next.oppName}, ${gameTime(next)}` : '',
+        return { title: `The ${t.name} ${over ? 'finished' : 'are'} ${rec}${rank && rate.length > 20 ? ` and rank ${ord(rank)} of ${rate.length} in ${sport === 'mlb' ? 'run difference' : `ESPN’s ${FC_MODEL[sport].index}`}` : ''}.`, team: t, meta: next ? `Next: ${next.home || next.neutral ? 'vs' : 'at'} ${next.oppName}, ${gameTime(next)}` : '',
             stats: [['Record', rec], x?.streak ? ['Streak', x.streak] : null, x?.playoffs != null && !over ? ['Playoffs', fcPct(x.playoffs)] : null, x?.title != null && !over ? ['Title', fcPct(x.title)] : null, x?.projW != null && !over ? ['Projected', `${x.projW.toFixed(0)}-${x.projL.toFixed(0)}`] : null].filter(Boolean), table: { caption: 'Last 10', ...resultsTable(done.slice(0, 10)) }, note: x?.playoffs != null && !over ? 'Odds and projected record are ESPN’s.' : '', chips: [`${t.short} schedule`, ...(sport === 'ncaa' ? [] : [`${t.short} ${sport === 'nba' ? 'leading scorer' : sport === 'nfl' ? 'receiving yards leader' : 'home run leader'}`])] };
     },
     async schedule(r) {
         const t = r.teams[0], { games } = await liveGet(t.sport, 'team-schedule', `&team=${t.id}`), left = games.filter(g => !g.done), g = left[0];
         if (!g) throw new AskError(`The ${t.name} have no games left on ESPN’s schedule.`);
-        return { title: `The ${t.name} play ${g.home ? 'the ' : 'at the '}${g.oppName}${g.home ? ' at home' : ''} next, ${gameTime(g)}${g.tv ? ` on ${g.tv}` : ''}.`, team: t, table: { head: ['Date', 'Game', 'Time', 'TV'], rows: left.slice(0, 20).map(x => [new Date(x.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), `${x.home ? 'vs' : '@'} ${x.oppName}`, x.tbd ? 'TBD' : new Date(x.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), x.tv || '—'].map(svEsc)) }, note: 'Times are in your time zone.', chips: [`${t.short} last 10 games`, `${t.short} record`] };
+        return { title: `The ${t.name} play ${g.home || g.neutral ? 'the ' : 'at the '}${g.oppName}${g.neutral ? ' at a neutral site' : g.home ? ' at home' : ''} next, ${gameTime(g)}${g.tv ? ` on ${g.tv}` : ''}.`, team: t, table: { head: ['Date', 'Game', 'Time', 'TV'], rows: left.slice(0, 20).map(x => [new Date(x.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), `${x.home || x.neutral ? 'vs' : '@'} ${x.oppName}`, x.tbd ? 'TBD' : new Date(x.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), x.tv || '—'].map(svEsc)) }, note: 'Times are in your time zone.', chips: [`${t.short} last 10 games`, `${t.short} record`] };
     },
     async results(r) {
         const t = r.teams[0], { games } = await liveGet(t.sport, 'team-schedule', `&team=${t.id}`), g = games.filter(x => x.done).reverse().slice(0, r.lastN); if (!g.length) throw new AskError(`The ${t.name} haven’t played yet this season.`);
@@ -456,20 +468,20 @@ const ASK_RUN = {
     async teamrank(r) {
         const sport = r.sport, t = r.teams[0];
         if (r.margin && sport !== 'ncaa') {
-            const list = (await getStandings(sport)).sort((a, b) => (r.flip ? 1 : -1) * (a.diff - b.diff)), a = list[0], f = x => (x > 0 ? '+' : '') + x.toFixed(1);
-            return { title: `The ${a.name} have the ${r.flip ? 'worst' : 'best'} ${sport === 'mlb' ? 'run' : 'point'} differential in the ${sport.toUpperCase()}, ${f(a.diff)} per game.`, team: a, table: { head: ['#', 'Team', 'Record', 'Per game'], hl: 3, rows: list.map((x, i) => [i + 1, `<span class="fc-team">${fcLogo(x)}${svEsc(x.name)}</span>`, `${x.w}-${x.l}${x.t ? '-' + x.t : ''}`, f(x.diff)]) }, chips: [`${sport.toUpperCase()} power rankings`] };
+            const list = (await getStandings(sport)).sort((a, b) => (r.lowWord || r.worst ? 1 : -1) * (a.diff - b.diff)), a = list[0], f = x => (x > 0 ? '+' : '') + x.toFixed(1);
+            return { title: `The ${a.name} have the ${(r.lowWord || r.worst) ? 'worst' : 'best'} ${sport === 'mlb' ? 'run' : 'point'} differential in the ${sport.toUpperCase()}, ${f(a.diff)} per game.`, team: a, table: { head: ['#', 'Team', 'Record', 'Per game'], hl: 3, rows: list.map((x, i) => [i + 1, `<span class="fc-team">${fcLogo(x)}${svEsc(x.name)}</span>`, `${x.w}-${x.l}${x.t ? '-' + x.t : ''}`, f(x.diff)]) }, chips: [`${sport.toUpperCase()} power rankings`] };
         }
         if (sport === 'ncaa' || r.diff || (r.record && !r.stat)) {
-            const list = (await getRatings(sport)).filter(x => r.record ? true : x.rating != null).sort((a, b) => r.record ? (b.w / ((b.w + b.l) || 1)) - (a.w / ((a.w + a.l) || 1)) : b.rating - a.rating); if (r.flip) list.reverse();
+            const list = (await getRatings(sport)).filter(x => r.record ? true : x.rating != null).sort((a, b) => r.record ? (b.w / ((b.w + b.l) || 1)) - (a.w / ((a.w + a.l) || 1)) : b.rating - a.rating); if ((r.lowWord || r.worst)) list.reverse();
             const a = list[0], idx = sport === 'mlb' ? 'run-difference rating' : `ESPN ${FC_MODEL[sport].index}`;
-            return { title: r.record ? `The ${a.name} have the ${r.flip ? 'worst' : 'best'} record ${sport === 'ncaa' ? 'in college football' : `in the ${sport.toUpperCase()}`}, ${a.w}-${a.l}${a.t ? '-' + a.t : ''}.` : `The ${a.name} are ${r.flip ? 'last' : 'first'} in ${idx} at ${a.rating > 0 ? '+' : ''}${a.rating.toFixed(1)}.`, team: a, table: { head: ['#', 'Team', 'Record', 'Rating'], hl: r.record ? 2 : 3, rows: list.slice(0, r.top || 30).map((x, i) => [i + 1, `<span class="fc-team">${fcLogo(x)}${svEsc(x.name)}</span>`, `${x.w}-${x.l}${x.t ? '-' + x.t : ''}`, x.rating == null ? '—' : x.rating.toFixed(1)]) }, chips: [`${a.short} schedule`] };
+            return { title: r.record ? `The ${a.name} have the ${(r.lowWord || r.worst) ? 'worst' : 'best'} record ${sport === 'ncaa' ? 'in college football' : `in the ${sport.toUpperCase()}`}, ${a.w}-${a.l}${a.t ? '-' + a.t : ''}.` : `The ${a.name} are ${(r.lowWord || r.worst) ? 'last' : 'first'} in ${idx} at ${a.rating > 0 ? '+' : ''}${a.rating.toFixed(1)}.`, team: a, table: { head: ['#', 'Team', 'Record', 'Rating'], hl: r.record ? 2 : 3, rows: list.slice(0, r.top || 30).map((x, i) => [i + 1, `<span class="fc-team">${fcLogo(x)}${svEsc(x.name)}</span>`, `${x.w}-${x.l}${x.t ? '-' + x.t : ''}`, x.rating == null ? '—' : x.rating.toFixed(1)]) }, chips: [`${a.short} schedule`] };
         }
         const spec = r.defense ? { nba: ['opp.offensive.avgPoints', 'points allowed per game', true], nfl: ['opp.passing.totalPointsPerGame', 'points allowed per game', true], mlb: ['pitching.ERA', 'ERA', true] }[sport] : r.stat?.team ? [r.stat.team, { avg: `${r.stat.unit} per game`, rate: r.stat.unit.replace(/^% /, '') + (/^%/.test(r.stat.unit) ? ' percentage' : ''), total: /PerGame$/.test(r.stat.team) ? `${r.stat.unit} per game` : r.stat.unit }[r.stat.kind], !!r.stat.low] : r.stat ? null : { nba: ['offensive.avgPoints', 'points per game', false], nfl: ['passing.totalPointsPerGame', 'points per game', false], mlb: ['batting.runs', 'runs', false] }[sport];
         if (!spec) throw new AskError(`ESPN doesn’t rank teams by ${r.stat.unit}.`);
-        const { teams } = await getTeamStats(sport, r.season), [key, label, lowGood] = spec, asc = lowGood !== !!r.flip;
+        const { teams } = await getTeamStats(sport, r.season), [key, label, lowGood] = spec, asc = r.lowWord ? true : r.worst ? !lowGood : r.highWord ? false : lowGood;
         const list = teams.filter(x => x.stats[key] !== undefined).sort((a, b) => (asc ? 1 : -1) * (toNum(a.stats[key]) - toNum(b.stats[key]))); if (!list.length) throw new AskError(`ESPN has no team ${label} for ${sLabel(sport, r.season)}.`);
         const at = t ? list.findIndex(x => x.id === t.id) : 0; if (at < 0) throw new AskError(`ESPN has no ${label} for the ${t.short}.`); const a = list[at], v = a.stats[key];
-        return { title: t ? `The ${a.name} ${isOver(sport) || !r.current ? 'ranked' : 'rank'} ${ord(at + 1)} of ${list.length} in ${label} ${r.current && isOver(sport) ? `in ${sLabel(sport, r.season)}` : inSeason(sport, r.season)}, at ${v}.` : `The ${a.name} ${isOver(sport) || !r.current ? 'had' : 'have'} the ${r.flip ? 'worst' : asc ? 'fewest' : 'most'} ${label} ${r.current && isOver(sport) ? `in ${sLabel(sport, r.season)}` : inSeason(sport, r.season)}: ${v}.`.replace(/fewest ERA|fewest WHIP/, x => 'lowest ' + x.split(' ')[1]).replace(/most (.*(percentage|average|OPS))/, 'highest $1'), team: a, table: { head: ['#', 'Team', label[0].toUpperCase() + label.slice(1)], hl: 2, mark: t ? at : -1, rows: list.map((x, i) => [i + 1, `<span class="fc-team">${fcLogo(x)}${svEsc(x.name)}</span>`, svEsc(x.stats[key])]) }, chips: [`${sport.toUpperCase()} best offense`, `${sport.toUpperCase()} best defense`, `${sport.toUpperCase()} best record`] };
+        return { title: t ? `The ${a.name} ${isOver(sport) || !r.current ? 'ranked' : 'rank'} ${ord(at + 1)} of ${list.length} in ${label} ${r.current && isOver(sport) ? `in ${sLabel(sport, r.season)}` : inSeason(sport, r.season)}, at ${v}.` : `The ${a.name} ${isOver(sport) || !r.current ? 'had' : 'have'} the ${asc ? 'fewest' : 'most'} ${label} ${r.current && isOver(sport) ? `in ${sLabel(sport, r.season)}` : inSeason(sport, r.season)}: ${v}.`.replace(/fewest ERA|fewest WHIP/, x => 'lowest ' + x.split(' ')[1]).replace(/most (.*(percentage|average|OPS|ERA|WHIP|rating))/, 'highest $1').replace(/fewest (.*(percentage|average|OPS|rating))/, 'lowest $1'), team: a, table: { head: ['#', 'Team', label[0].toUpperCase() + label.slice(1)], hl: 2, mark: t ? at : -1, rows: list.map((x, i) => [i + 1, `<span class="fc-team">${fcLogo(x)}${svEsc(x.name)}</span>`, svEsc(x.stats[key])]) }, chips: [`${sport.toUpperCase()} best offense`, `${sport.toUpperCase()} best defense`, `${sport.toUpperCase()} best record`] };
     },
     async standings(r) {
         const list = await getStandings(r.sport), want = /\b(east|eastern|afc|american)\b/i.test(r.raw) ? /east|american|afc|^al$/i : /\b(west|western|nfc|national)\b/i.test(r.raw) ? /west|national|nfc|^nl$/i : null;
@@ -491,7 +503,7 @@ const ASK_RUN = {
 };
 const isOver = sport => (sport === 'mlb' && [10, 11, 0, 1].includes(new Date().getMonth()));
 const gameTime = g => { const d = new Date(g.date); return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) + (g.tbd ? ' (time not set)' : ` at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`); };
-const resultsTable = games => ({ head: ['Date', 'Opponent', 'Result', 'Score'], rows: games.map(g => [svEsc(svDate(g.date)), svEsc(`${g.home ? 'vs' : '@'} ${g.oppName}`), g.won ? '<b class="ask-win">W</b>' : 'L', `${g.us}-${g.them}`]) });
+const resultsTable = games => ({ head: ['Date', 'Opponent', 'Result', 'Score'], rows: games.map(g => [svEsc(svDate(g.date)), svEsc(`${g.home || g.neutral ? 'vs' : '@'} ${g.oppName}`), g.won ? '<b class="ask-win">W</b>' : 'L', `${g.us}-${g.them}`]) });
 async function collegePlayer(p, r) {
     if (!r.current) throw new AskError('For college players I only have this season.');
     await ensureLive('ncaa'); const x = p.live, lines = linesFor('nfl', p).filter(l => l.live && typeof x[l.live] === 'number'), s = (r.stat && lines.find(l => l.id === r.stat.id)) || lines[0];

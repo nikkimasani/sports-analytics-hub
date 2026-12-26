@@ -213,9 +213,9 @@ async function renderWinProb() {
 /* ---------- Projections: ESPN's published player projections ---------- */
 async function getFantasyProj(sport) {
     return fcOnce('fp' + sport, async () => {
-        const first = await liveGet(sport, 'fantasy-proj'), pages = sport === 'nba' ? 5 : 3;
-        const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => liveGet(sport, 'fantasy-proj', `&offset=${(i + 1) * first.size}`).catch(() => ({ players: [] }))));
-        return { ...first, players: [first, ...rest].flatMap(x => x.players) };
+        const first = await liveGet(sport, 'fantasy-proj'), pages = sport === 'nba' ? 8 : 3, rest = [];
+        await pool(Array.from({ length: pages - 1 }, (_, i) => (i + 1) * first.size), 4, async offset => { try { rest.push(...(await liveGet(sport, 'fantasy-proj', `&offset=${offset}`)).players); } catch { } });
+        return { ...first, players: [...first.players, ...rest] };
     }, 60 * 60 * 1000);
 }
 // Pure: one row per player ESPN has projected

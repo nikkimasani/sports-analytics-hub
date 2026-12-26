@@ -191,7 +191,7 @@
                     <span class="icon">&#x1F4B1;</span> Draft Trade Chart
                 </div>
                 <div class="sidebar-item" onclick="showView('ai-scout')" data-view="ai-scout">
-                    <span class="icon">&#x1F916;</span> AI Scout
+                    <span class="icon">&#x1F916;</span> Scouting Report
                 </div>
                 <div class="sidebar-item" onclick="showView('prop-analyzer')" data-view="prop-analyzer">
                     <span class="icon">&#x1F4B0;</span> Prop Analyzer
@@ -1045,8 +1045,8 @@
 
             <!-- ============ AI SCOUT ============ -->
             <div class="view" id="view-ai-scout">
-                <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">AI Scouting Reports</h2>
-                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">AI-generated comprehensive scouting reports using player data</p>
+                <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Scouting Reports</h2>
+                <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">A written summary of each player, built from their stats</p>
                 <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:end;">
                     <div class="form-group"><label class="form-label">Sport</label>
                         <select class="form-select" id="scoutSport" onchange="updateScoutPlayers()">
@@ -7606,7 +7606,7 @@ async function generateScoutReport() {
     const display = document.getElementById('scoutDisplay');
 
     // Try AI-powered report first
-    display.innerHTML = '<div class="empty-state"><div class="icon">&#x1F916;</div><div class="title">Generating AI scouting report...</div></div>';
+    display.innerHTML = '<div class="empty-state"><div class="icon">&#x1F916;</div><div class="title">Writing the scouting report...</div></div>';
     try {
         const res = await fetch('/api/scout', {
             method: 'POST',
@@ -7624,7 +7624,7 @@ async function generateScoutReport() {
                 .replace(/\n/g, '<br>');
             display.innerHTML = `<div class="card" style="padding:24px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                    <h3 style="font-size:1.3rem;font-weight:900;">${player.name} — AI Scout Report</h3>
+                    <h3 style="font-size:1.3rem;font-weight:900;">${player.name} — Scouting Report</h3>
                     <span class="badge" style="background:rgba(99,102,241,0.15);color:#6366f1;">AI Generated</span>
                 </div>
                 <div style="font-size:0.9rem;line-height:1.7;color:var(--text-secondary);">${html}</div>

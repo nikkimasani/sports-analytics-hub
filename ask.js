@@ -534,6 +534,13 @@ const ASK_EXAMPLES = {
     mlb: ['Yordan Alvarez home runs', 'Most home runs in 2001', 'Astros record', 'Lowest ERA', 'Altuve career hits', 'Best MLB offense'],
     ncaa: ['Texas Longhorns record', 'Texas Longhorns next game', 'College football title odds', 'College passing yards leaders'],
 };
+// Home page: one row of three, so the labels are short; a tap asks the full question
+const HOME_EXAMPLES = {
+    nba: [['Giannis last 10', 'Giannis last 10 games'], ['Assist leaders', 'Who leads the NBA in assists?'], ['Rockets record', 'Rockets record']],
+    nfl: [['Rush leaders', 'Who leads the NFL in rushing yards?'], ['Texans next', 'Texans next game'], ['Best defense', 'NFL best defense']],
+    mlb: [['Yordan HRs', 'Yordan Alvarez home runs'], ['Lowest ERA', 'Lowest ERA'], ['Astros record', 'Astros record']],
+    ncaa: [['Texas record', 'Texas Longhorns record'], ['Texas next', 'Texas Longhorns next game'], ['Title odds', 'College football title odds']],
+};
 const askStore = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || '[]'); localStorage.setItem(k, JSON.stringify(v)); } catch { return []; } };
 let ASK_TOKEN = 0, ASK_LAST = '';
 const askForm = id => `<form class="ask-form" onsubmit="event.preventDefault();askQuestion(this.q.value)"><input id="${id}" name="q" type="search" enterkeyhint="search" autocomplete="off" maxlength="140" placeholder="Player, team or stat" aria-label="Ask a stats question"><button type="submit">Ask</button></form>`;
@@ -598,7 +605,7 @@ async function askShare(btn) {
 function renderHome(sport) {
     const ask = document.getElementById('homeAsk'), input = document.getElementById('homeAskInput');
     if (!input) ask.innerHTML = `<div class="ask-hero"><h3>What do you want to know?</h3>${askForm('homeAskInput')}<div id="homeAskChips"></div></div>`;
-    const chips = document.getElementById('homeAskChips'); if (chips.dataset.sport !== sport) { chips.dataset.sport = sport; chips.innerHTML = askChips(ASK_EXAMPLES[sport].slice(0, 3)); }
+    const chips = document.getElementById('homeAskChips'); if (chips.dataset.sport !== sport) { chips.dataset.sport = sport; chips.innerHTML = `<div class="home-try">${HOME_EXAMPLES[sport].map(([label, q]) => `<button type="button" data-q="${svEsc(q)}" onclick="askQuestion(this.dataset.q)">${svEsc(label)}</button>`).join('')}</div>`; }
     const tiles = document.getElementById('dashboardStats'), big = document.getElementById('homeBig');
     if (tiles.dataset.sport !== sport) { tiles.dataset.sport = sport; tiles.innerHTML = ''; big.innerHTML = ''; }
     homeTiles(sport).then(list => { if (State.currentSport !== sport) return; tiles.innerHTML = list.map(t => `<button type="button" class="stat-tile ${sport} home-tile" data-q="${svEsc(t.q)}" onclick="askQuestion(this.dataset.q)"><span class="label">${svEsc(t.label)}</span><span class="home-team">${fcLogo(t.team, 34)}<span class="value">${svEsc(t.value)}</span></span><span class="home-name">${svEsc(t.team.short || t.team.name)}</span></button>`).join(''); }).catch(() => { });

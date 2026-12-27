@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#0B1622">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=10">
+    <link rel="stylesheet" href="styles.css?v=11">
     <style>
 /* Inline overrides only — main CSS in styles.css */
     </style>
@@ -59,16 +59,13 @@
 
         <!-- SIDEBAR -->
         <nav class="sidebar" id="sidebar">
-            <div class="sidebar-section">
-                <button type="button" class="sidebar-section-title" onclick="showView('dashboard')">Dashboard</button>
+            <details class="sidebar-section" open>
+                <summary class="sidebar-section-title">Today</summary>
                 <div class="sidebar-item active" onclick="showView('dashboard')" data-view="dashboard">
                     <span class="icon">📊</span> Overview
                 </div>
-                <div class="sidebar-item" onclick="showView('ask')" data-view="ask">
-                    <span class="icon">🔎</span> Ask StatVault
-                </div>
-                <div class="sidebar-item" onclick="showView('news')" data-view="news">
-                    <span class="icon">📰</span> News Feed
+                <div class="sidebar-item" onclick="showView('my-team')" data-view="my-team">
+                    <span class="icon">&#x1F918;</span> My Team
                 </div>
                 <div class="sidebar-item" onclick="showView('live')" data-view="live">
                     <span class="icon">🔴</span> Live Scores
@@ -76,12 +73,15 @@
                 <div class="sidebar-item" data-view="standings" onclick="showView('standings')">
                     <span class="icon">📊</span> Standings
                 </div>
-            </div>
-
-            <div class="sidebar-divider"></div>
-
-            <div class="sidebar-section">
-                <button type="button" class="sidebar-section-title" onclick="showView('players')">Statistics</button>
+                <div class="sidebar-item" onclick="showView('news')" data-view="news">
+                    <span class="icon">📰</span> News Feed
+                </div>
+                <div class="sidebar-item" onclick="showView('ask')" data-view="ask">
+                    <span class="icon">🔎</span> Ask StatVault
+                </div>
+            </details>
+            <details class="sidebar-section">
+                <summary class="sidebar-section-title">Players and teams</summary>
                 <div class="sidebar-item" onclick="showView('players')" data-view="players">
                     <span class="icon">👤</span> Player Stats
                 </div>
@@ -100,27 +100,27 @@
                 <div class="sidebar-item" onclick="showView('advanced')" data-view="advanced">
                     <span class="icon">🧮</span> Advanced Metrics
                 </div>
-            </div>
-
-            <div class="sidebar-divider"></div>
-
-            <div class="sidebar-section">
-                <button type="button" class="sidebar-section-title" onclick="showView('models')">Analytics</button>
-                <div class="sidebar-item" onclick="showView('models')" data-view="models">
-                    <span class="icon">🧠</span> Prediction Models
+                <div class="sidebar-item" onclick="showView('head-to-head')" data-view="head-to-head">
+                    <span class="icon">&#x2694;&#xFE0F;</span> Head-to-Head
                 </div>
-                <div class="sidebar-item" onclick="showView('trends')" data-view="trends">
-                    <span class="icon">📈</span> Trends & Insights
+                <div class="sidebar-item" onclick="showView('career-arc')" data-view="career-arc">
+                    <span class="icon">&#x1F4C8;</span> Career Arcs
                 </div>
-                <div class="sidebar-item" onclick="showView('research')" data-view="research">
-                    <span class="icon">📚</span> Research Papers
+                <div class="sidebar-item" onclick="showView('injury-dash')" data-view="injury-dash">
+                    <span class="icon">&#x1FA79;</span> Injury Dashboard
                 </div>
-            </div>
-
-            <div class="sidebar-divider"></div>
-
-            <div class="sidebar-section">
-                <button type="button" class="sidebar-section-title" onclick="showView('fantasy-hub')">Fantasy</button>
+                <div class="sidebar-item" onclick="showView('depth-charts')" data-view="depth-charts">
+                    <span class="icon">&#x1F4CB;</span> Depth Charts
+                </div>
+                <div class="sidebar-item" onclick="showView('streak-tracker')" data-view="streak-tracker">
+                    <span class="icon">&#x1F525;</span> Streak Tracker
+                </div>
+                <div class="sidebar-item" onclick="showView('watchlist')" data-view="watchlist">
+                    <span class="icon">⭐</span> Watchlist <span id="watchlistBadge" class="sidebar-badge" style="display:none;">0</span>
+                </div>
+            </details>
+            <details class="sidebar-section">
+                <summary class="sidebar-section-title">Fantasy</summary>
                 <div class="sidebar-item" onclick="showView('fantasy-hub')" data-view="fantasy-hub">
                     <span class="icon">🎯</span> Fantasy Hub
                 </div>
@@ -142,94 +142,73 @@
                 <div class="sidebar-item" onclick="showView('league-import')" data-view="league-import">
                     <span class="icon">🔗</span> League Import
                 </div>
-            </div>
-
-            <div class="sidebar-divider"></div>
-
-            <div class="sidebar-section">
-                <button type="button" class="sidebar-section-title" onclick="showView('data-lab')">Tools</button>
-                <div class="sidebar-item" onclick="showView('data-lab')" data-view="data-lab">
-                    <span class="icon">📊</span> Data Lab
-                </div>
-                <div class="sidebar-item" onclick="showView('projections')" data-view="projections">
-                    <span class="icon">🔮</span> Projections
-                </div>
-                <div class="sidebar-item" onclick="showView('betting')" data-view="betting">
-                    <span class="icon">💰</span> Betting Models
-                </div>
-                <div class="sidebar-item" onclick="showView('settings')" data-view="settings">
-                    <span class="icon">⚙️</span> Settings
-                </div>
-                <div class="sidebar-item" onclick="showView('watchlist')" data-view="watchlist">
-                    <span class="icon">⭐</span> Watchlist <span id="watchlistBadge" class="sidebar-badge" style="display:none;">0</span>
-                </div>
-            </div>
-
-            <div class="sidebar-divider"></div>
-
-            <div class="sidebar-section">
-                <button type="button" class="sidebar-section-title" onclick="showView('head-to-head')">Advanced</button>
-                <div class="sidebar-item" onclick="showView('head-to-head')" data-view="head-to-head">
-                    <span class="icon">&#x2694;&#xFE0F;</span> Head-to-Head
-                </div>
-                <div class="sidebar-item" onclick="showView('season-sim')" data-view="season-sim">
-                    <span class="icon">&#x1F3B2;</span> Season Simulator
-                </div>
-                <div class="sidebar-item" onclick="showView('injury-dash')" data-view="injury-dash">
-                    <span class="icon">&#x1FA79;</span> Injury Dashboard
-                </div>
-                <div class="sidebar-item" onclick="showView('career-arc')" data-view="career-arc">
-                    <span class="icon">&#x1F4C8;</span> Career Arcs
-                </div>
                 <div class="sidebar-item" onclick="showView('fantasy-scoring')" data-view="fantasy-scoring">
                     <span class="icon">&#x1F3AF;</span> Fantasy Scoring
-                </div>
-                <div class="sidebar-item" onclick="showView('win-probability')" data-view="win-probability">
-                    <span class="icon">&#x1F4CA;</span> Win Probability
-                </div>
-                <div class="sidebar-item" onclick="showView('draft-trade')" data-view="draft-trade">
-                    <span class="icon">&#x1F4B1;</span> Draft Trade Chart
-                </div>
-                <div class="sidebar-item" onclick="showView('ai-scout')" data-view="ai-scout">
-                    <span class="icon">&#x1F916;</span> Scouting Report
-                </div>
-                <div class="sidebar-item" onclick="showView('prop-analyzer')" data-view="prop-analyzer">
-                    <span class="icon">&#x1F4B0;</span> Prop Analyzer
-                </div>
-                <div class="sidebar-item" onclick="showView('power-rankings')" data-view="power-rankings">
-                    <span class="icon">&#x1F3C6;</span> Power Rankings
-                </div>
-                <div class="sidebar-item" onclick="showView('matchup-heatmap')" data-view="matchup-heatmap">
-                    <span class="icon">&#x1F525;</span> Matchup Heatmaps
-                </div>
-            </div>
-
-            <div class="sidebar-divider"></div>
-
-            <div class="sidebar-section">
-                <button type="button" class="sidebar-section-title" onclick="showView('depth-charts')">More Tools</button>
-                <div class="sidebar-item" onclick="showView('depth-charts')" data-view="depth-charts">
-                    <span class="icon">&#x1F4CB;</span> Depth Charts
-                </div>
-                <div class="sidebar-item" onclick="showView('streak-tracker')" data-view="streak-tracker">
-                    <span class="icon">&#x1F525;</span> Streak Tracker
-                </div>
-                <div class="sidebar-item" onclick="showView('playoff-odds')" data-view="playoff-odds">
-                    <span class="icon">&#x1F3C8;</span> Playoff Odds
                 </div>
                 <div class="sidebar-item" onclick="showView('dfs-optimizer')" data-view="dfs-optimizer">
                     <span class="icon">&#x1F4B5;</span> DFS Optimizer
                 </div>
-                <div class="sidebar-item" onclick="showView('bankroll')" data-view="bankroll">
-                    <span class="icon">&#x1F4B3;</span> Bankroll Tracker
+                <div class="sidebar-item" onclick="showView('draft-trade')" data-view="draft-trade">
+                    <span class="icon">&#x1F4B1;</span> Draft Trade Chart
                 </div>
                 <div class="sidebar-item" onclick="showView('trade-deadline')" data-view="trade-deadline">
                     <span class="icon">&#x23F0;</span> Trade Deadline
                 </div>
+            </details>
+            <details class="sidebar-section">
+                <summary class="sidebar-section-title">Predictions</summary>
+                <div class="sidebar-item" onclick="showView('models')" data-view="models">
+                    <span class="icon">🧠</span> Prediction Models
+                </div>
+                <div class="sidebar-item" onclick="showView('projections')" data-view="projections">
+                    <span class="icon">🔮</span> Projections
+                </div>
+                <div class="sidebar-item" onclick="showView('win-probability')" data-view="win-probability">
+                    <span class="icon">&#x1F4CA;</span> Win Probability
+                </div>
+                <div class="sidebar-item" onclick="showView('power-rankings')" data-view="power-rankings">
+                    <span class="icon">&#x1F3C6;</span> Power Rankings
+                </div>
+                <div class="sidebar-item" onclick="showView('playoff-odds')" data-view="playoff-odds">
+                    <span class="icon">&#x1F3C8;</span> Playoff Odds
+                </div>
+                <div class="sidebar-item" onclick="showView('season-sim')" data-view="season-sim">
+                    <span class="icon">&#x1F3B2;</span> Season Simulator
+                </div>
+                <div class="sidebar-item" onclick="showView('matchup-heatmap')" data-view="matchup-heatmap">
+                    <span class="icon">&#x1F525;</span> Matchup Heatmaps
+                </div>
+                <div class="sidebar-item" onclick="showView('betting')" data-view="betting">
+                    <span class="icon">💰</span> Betting Models
+                </div>
+                <div class="sidebar-item" onclick="showView('prop-analyzer')" data-view="prop-analyzer">
+                    <span class="icon">&#x1F4B0;</span> Prop Analyzer
+                </div>
+                <div class="sidebar-item" onclick="showView('bankroll')" data-view="bankroll">
+                    <span class="icon">&#x1F4B3;</span> Bankroll Tracker
+                </div>
+            </details>
+            <details class="sidebar-section">
+                <summary class="sidebar-section-title">Tools</summary>
+                <div class="sidebar-item" onclick="showView('ai-scout')" data-view="ai-scout">
+                    <span class="icon">&#x1F916;</span> Scouting Report
+                </div>
+                <div class="sidebar-item" onclick="showView('trends')" data-view="trends">
+                    <span class="icon">📈</span> Trends & Insights
+                </div>
+                <div class="sidebar-item" onclick="showView('research')" data-view="research">
+                    <span class="icon">📚</span> Research Papers
+                </div>
+                <div class="sidebar-item" onclick="showView('data-lab')" data-view="data-lab">
+                    <span class="icon">📊</span> Data Lab
+                </div>
                 <div class="sidebar-item" onclick="showView('export-data')" data-view="export-data">
                     <span class="icon">&#x1F4E5;</span> Export Data
                 </div>
-            </div>
+                <div class="sidebar-item" onclick="showView('settings')" data-view="settings">
+                    <span class="icon">⚙️</span> Settings
+                </div>
+            </details>
         </nav>
         <div class="sidebar-overlay" onclick="document.getElementById('sidebar').classList.remove('open','mobile-open');"></div>
 
@@ -254,6 +233,13 @@
                 <div id="dashWidgetContainer" style="display:flex;flex-direction:column;gap:20px;">
                     <!-- Widgets populated by renderDashboard() -->
                 </div>
+            </div>
+
+            <!-- ============ MY TEAM VIEW ============ -->
+            <div class="view" id="view-my-team">
+                <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:4px;">Texas Longhorns</h2>
+                <p style="color:var(--text-secondary);margin-bottom:20px;">Football, men’s basketball and what’s next.</p>
+                <div id="myTeamBody" aria-live="polite"></div>
             </div>
 
             <!-- ============ ASK VIEW ============ -->
@@ -1202,6 +1188,31 @@ const RESEARCH_PAPERS = [
 /* ============================================================
    NAVIGATION
    ============================================================ */
+// ============ MY TEAM (Texas is ESPN team 251 in every college sport) ============
+const MY_TEAM = { id: '251', sports: [
+    { key: 'cfb', label: 'Football', sport: 'football', league: 'college-football' },
+    { key: 'cbb', label: 'Men’s basketball', sport: 'basketball', league: 'mens-college-basketball' },
+] };
+const myTeamEsc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function myTeamCard(m, data, now) {
+    if (!data) return `<div class="card"><h3>${m.label}</h3><p style="color:var(--text-secondary);margin-top:8px;">Couldn’t reach ESPN. Try again in a minute.</p></div>`;
+    const when = g => new Date(g.date).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(g.tbd ? {} : { hour: 'numeric', minute: '2-digit' }) }) + (g.tbd ? ', time to be announced' : '') + (g.tv ? ` on ${myTeamEsc(g.tv)}` : '');
+    const day = g => new Date(g.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const games = (data.games || []).filter(g => g.date).sort((a, b) => new Date(a.date) - new Date(b.date));
+    const done = games.filter(g => g.done && g.us != null), next = games.find(g => !g.done && new Date(g.date) > now - 144e5);
+    const vs = g => `${g.home || g.neutral ? 'vs.' : 'at'} ${myTeamEsc(g.oppName || g.opp)}`;
+    return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;"><h3>${m.label}</h3>${data.record ? `<strong>${myTeamEsc(data.record)}</strong>` : ''}</div>
+        <p style="margin:14px 0 2px;color:var(--text-secondary);">Next game</p><p style="font-size:1.15rem;font-weight:700;">${next ? `${vs(next)}<br><span style="font-size:.95rem;font-weight:500;">${when(next)}</span>` : 'Nothing scheduled yet'}</p>
+        <p style="margin:16px 0 4px;color:var(--text-secondary);">Last results</p>${done.slice(-5).reverse().map(g => `<div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--border);"><span>${vs(g)} <span style="color:var(--text-secondary);">${day(g)}</span></span><strong>${g.us > g.them ? 'W' : g.us < g.them ? 'L' : 'T'} ${g.us}–${g.them}</strong></div>`).join('') || '<p>No results yet.</p>'}</div>`;
+}
+async function renderMyTeam() {
+    const box = document.getElementById('myTeamBody');
+    if (!box) return;
+    if (!box.children.length) box.innerHTML = '<div class="empty-state"><div class="subtitle">Loading from ESPN…</div></div>';
+    const got = await Promise.all(MY_TEAM.sports.map(m => fetch(`/api/espn?sport=${m.sport}&league=${m.league}&endpoint=team-schedule&team=${MY_TEAM.id}`).then(r => r.ok ? r.json() : null).catch(() => null)));
+    box.innerHTML = `<div class="card-grid card-grid-2">${MY_TEAM.sports.map((m, i) => myTeamCard(m, got[i], Date.now())).join('')}</div>`;
+}
+
 function showView(viewId) {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.querySelectorAll('.sidebar-item').forEach(s => s.classList.remove('active'));
@@ -1210,7 +1221,7 @@ function showView(viewId) {
     if (view) view.classList.add('active');
 
     const sideItem = document.querySelector(`.sidebar-item[data-view="${viewId}"]`);
-    if (sideItem) sideItem.classList.add('active');
+    if (sideItem) { sideItem.classList.add('active'); const g = sideItem.closest('details'); if (g) g.open = true; }
 
     State.currentView = viewId;
     initView(viewId);
@@ -1251,6 +1262,7 @@ function initView(viewId) {
     switch (viewId) {
         case 'dashboard': renderDashboard(); break;
         case 'ask': renderAskView(); break;
+        case 'my-team': renderMyTeam(); break;
         case 'players': renderPlayerStats(); break;
         case 'teams': renderTeamStats(); break;
         case 'compare': renderCompare(); break;

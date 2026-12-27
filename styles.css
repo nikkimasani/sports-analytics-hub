@@ -1717,3 +1717,12 @@ input, select, textarea { font-family: inherit; color: var(--chalk); }
     .ask-hero { padding: 16px; } .ask-answer { font-size: 1.18rem; } .ask-main { gap: 14px; padding: 16px; } .ask-line { gap: 12px 20px; } .ask-line dd { font-size: 1.12rem; }
     #dashboardStats { grid-template-columns: 1fr 1fr; gap: 10px; } #dashboardStats .stat-tile { padding: 14px; } .home-tile .value { font-size: 1.2rem; }
 }
+
+/* Five menu groups that open and close */
+details.sidebar-section { margin-bottom: 0; border-bottom: 1px solid var(--border); }
+summary.sidebar-section-title { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 20px; font-family: inherit; font-size: 0.98rem; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--chalk); list-style: none; }
+summary.sidebar-section-title::-webkit-details-marker { display: none; }
+summary.sidebar-section-title::after { content: ''; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .15s; }
+details[open] > summary.sidebar-section-title::after { transform: rotate(-135deg); }
+details.sidebar-section[open] { padding-bottom: 8px; }
+.sidebar .sidebar-item { min-height: 44px; font-size: 0.95rem; }

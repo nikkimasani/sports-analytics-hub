@@ -216,7 +216,7 @@ function trackedForForm(sport) {
 /* ---------- Orchestration ---------- */
 function refreshLiveView(sport, first) {
     // Redraw only screens that are safe to redraw; never reset a draft, form or simulation in progress
-    const safe = ['dashboard', 'players', 'leaders', 'trends', 'fantasy-hub', 'waiver', 'watchlist', 'injury-dash', 'streak-tracker', 'depth-charts'];
+    const safe = ['dashboard', 'players', 'leaders', 'trends', 'fantasy-hub', 'waiver', 'watchlist', 'injury-dash', 'streak-tracker', 'depth-charts', 'my-team'];
     updateLiveStatsStatus();
     if (first || (sport === State.currentSport && safe.includes(State.currentView)) || State.currentView === 'watchlist') initView(State.currentView);
 }

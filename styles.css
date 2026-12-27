@@ -1726,3 +1726,18 @@ summary.sidebar-section-title::after { content: ''; width: 8px; height: 8px; bor
 details[open] > summary.sidebar-section-title::after { transform: rotate(-135deg); }
 details.sidebar-section[open] { padding-bottom: 8px; }
 .sidebar .sidebar-item { min-height: 44px; font-size: 0.95rem; }
+
+/* ---------- My Team, league-only pages ---------- */
+#myTeamHead { margin-bottom: 18px; } #myTeamHead h2 { font-size: 1.6rem; font-weight: 900; letter-spacing: -.5px; line-height: 1.15; }
+.mt-title { display: flex; align-items: center; gap: 12px; }
+.mt-pick { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: .82rem; color: var(--text-secondary); } .mt-pick span { white-space: nowrap; }
+.mt-pick select { flex: 1; min-width: 0; max-width: 260px; height: 40px; padding: 0 10px; font: 500 16px 'Inter', sans-serif; color: var(--text-primary); background: var(--bg-input); border: 1px solid var(--border-hover); border-radius: var(--radius); }
+.mt-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; } .mt-dim { color: var(--text-secondary); margin-top: 8px; }
+.mt-label { margin: 14px 0 4px; font-size: .9rem; color: var(--text-secondary); }
+.mt-next { font-size: 1.15rem; font-weight: 700; } .mt-next span { display: block; margin-top: 2px; font-size: .95rem; font-weight: 500; }
+.mt-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); } .mt-row small { color: var(--text-secondary); font-size: .85em; white-space: nowrap; } .mt-row strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mt-player { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 0; text-align: left; font: inherit; color: var(--text-primary); background: none; border: 0; border-top: 1px solid var(--border); cursor: pointer; }
+.mt-player > * { flex: none; } .mt-player > span:last-of-type { flex: 1; min-width: 0; } .mt-player b, .mt-player small { display: block; } .mt-player small { font-size: .8rem; color: var(--text-secondary); } .mt-player em { max-width: 48%; text-align: right; font-style: normal; font-size: .84rem; font-variant-numeric: tabular-nums; }
+.view.no-league > *:not(h2):not(.league-off) { display: none !important; }
+.league-off { margin-top: 14px; } .league-off div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+[hidden] { display: none !important; }

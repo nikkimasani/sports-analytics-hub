@@ -504,7 +504,13 @@ export async function onRequestGet({ request }) {
   if (endpoint === 'team-schedule') {
     if (!/^\d{1,6}$/.test(team || '')) return Response.json({ error: 'team-schedule requires a numeric team' }, { status: 400, headers: CORS_HEADERS });
     const json = await getJson(`${ESPN_HOSTS[0]}/apis/site/v2/sports/${sport}/${league}/teams/${team}/schedule${url.searchParams.get('season') ? `?season=${season}` : ''}`);
-    return live(json?.events ? { record: json.team?.recordSummary || '', games: compactSchedule(json) } : null, endpoint);
+    if (!json?.events) return live(null, endpoint);
+    let games = compactSchedule(json);
+    if (json.requestedSeason?.type === 3) { // once the postseason starts ESPN lists only those games: put the regular season in front
+      const reg = await getJson(`${ESPN_HOSTS[0]}/apis/site/v2/sports/${sport}/${league}/teams/${team}/schedule?seasontype=2${json.requestedSeason.year ? `&season=${json.requestedSeason.year}` : ''}`);
+      const have = new Set(games.map(g => g.date)); games = [...(reg?.events ? compactSchedule(reg) : []).filter(g => !have.has(g.date)), ...games];
+    }
+    return live({ record: json.team?.recordSummary || '', games }, endpoint);
   }
   if (endpoint === 'dfs-slates') return live(await dfsSlates(league), endpoint);
   if (endpoint === 'dfs-salaries') {

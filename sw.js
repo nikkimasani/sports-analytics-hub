@@ -1,5 +1,5 @@
-const CACHE_VERSION = 'statvault-v13';
-const STATIC_CACHE = 'statvault-static-v12';
+const CACHE_VERSION = 'statvault-v14';
+const STATIC_CACHE = 'statvault-static-v13';
 const DATA_CACHE = 'statvault-data-v9';
 
 // App shell — always cached for offline use
@@ -12,6 +12,7 @@ const APP_SHELL = [
     '/forecast.js',
     '/past-stars.js',
     '/ask.js',
+    '/my-team.js',
     '/manifest.json',
     'https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap'
 ];

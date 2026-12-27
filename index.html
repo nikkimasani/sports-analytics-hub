@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#0B1622">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=11">
+    <link rel="stylesheet" href="styles.css?v=12">
     <style>
 /* Inline overrides only — main CSS in styles.css */
     </style>
@@ -237,8 +237,7 @@
 
             <!-- ============ MY TEAM VIEW ============ -->
             <div class="view" id="view-my-team">
-                <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:4px;">Texas Longhorns</h2>
-                <p style="color:var(--text-secondary);margin-bottom:20px;">Football, men’s basketball and what’s next.</p>
+                <div id="myTeamHead"><h2>My Team</h2></div>
                 <div id="myTeamBody" aria-live="polite"></div>
             </div>
 
@@ -264,12 +263,8 @@
                 </div>
                 <!-- Sport filter tabs for live scores -->
                 <div id="liveSportTabs" style="display:flex;gap:0;margin-bottom:20px;border-bottom:2px solid var(--border);">
-                    <button class="live-sport-tab active" data-sport="current" onclick="setLiveSport('current')">Current Sport</button>
-                    <button class="live-sport-tab" data-sport="all" onclick="setLiveSport('all')">All Sports</button>
-                    <button class="live-sport-tab" data-sport="nba" onclick="setLiveSport('nba')">NBA</button>
-                    <button class="live-sport-tab" data-sport="nfl" onclick="setLiveSport('nfl')">NFL</button>
-                    <button class="live-sport-tab" data-sport="mlb" onclick="setLiveSport('mlb')">MLB</button>
-                    <button class="live-sport-tab" data-sport="ncaa" onclick="setLiveSport('ncaa')">NCAA</button>
+                    <button class="live-sport-tab active" data-sport="current" onclick="setLiveSport('current')">NBA</button>
+                    <button class="live-sport-tab" data-sport="all" onclick="setLiveSport('all')">All leagues</button>
                 </div>
                 <div id="liveScoresContainer" class="card-grid card-grid-3"></div>
             </div>
@@ -445,7 +440,7 @@
                         <p style="color:var(--text-muted);font-size:0.9rem;">AI-powered live draft companion</p>
                     </div>
                     <div style="display:flex;gap:10px;">
-                        <select class="form-select" style="width:150px;" id="draftSport" onchange="initDraft()">
+                        <select hidden class="form-select" style="width:150px;" id="draftSport" onchange="initDraft()">
                             <option value="nba">NBA Fantasy</option>
                             <option value="nfl">NFL Fantasy</option>
                             <option value="mlb">MLB Fantasy</option>
@@ -633,7 +628,7 @@
                                 <option value="2025">2024-25</option>
                             </select>
                         </div>
-                        <div class="form-group">
+                        <div class="form-group" hidden>
                             <label class="form-label">Sport</label>
                             <select class="form-select" id="espnLeagueSport">
                                 <option value="nba">NBA</option>
@@ -679,7 +674,7 @@
                                 <option value="boxplot">Box Plot</option>
                             </select>
                         </div>
-                        <div class="form-group">
+                        <div class="form-group" hidden>
                             <label class="form-label">Sport</label>
                             <select class="form-select" id="labSport" onchange="updateLabMetrics()">
                                 <option value="nba">NBA</option>
@@ -768,7 +763,7 @@
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Team Depth Charts</h2>
                 <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Visual roster breakdown by position for each team</p>
                 <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;">
-                    <select class="form-select" style="width:160px;" id="depthSport" onchange="renderDepthCharts()">
+                    <select hidden class="form-select" style="width:160px;" id="depthSport" onchange="renderDepthCharts()">
                         <option value="nba">NBA</option><option value="nfl">NFL</option><option value="mlb">MLB</option>
                     </select>
                     <select class="form-select" style="width:200px;" id="depthTeam" onchange="renderDepthCharts()"></select>
@@ -835,7 +830,7 @@
                     <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Player Deep Dive</h2>
                     <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Select a player to research their full profile</p>
                     <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;">
-                        <select class="form-select" style="width:160px;" id="profileSportFilter" onchange="updateProfilePlayerList()">
+                        <select hidden class="form-select" style="width:160px;" id="profileSportFilter" onchange="updateProfilePlayerList()">
                             <option value="nba">NBA</option>
                             <option value="nfl">NFL</option>
                             <option value="mlb">MLB</option>
@@ -853,7 +848,7 @@
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Head-to-Head Comparison</h2>
                 <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Compare two players side-by-side with radar charts and stat breakdowns</p>
                 <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:end;">
-                    <div class="form-group"><label class="form-label">Sport</label>
+                    <div class="form-group" hidden><label class="form-label">Sport</label>
                         <select class="form-select" id="h2hSport" onchange="updateH2HPlayers()">
                             <option value="nba">NBA</option><option value="nfl">NFL</option><option value="mlb">MLB</option><option value="ncaa">NCAA</option>
                         </select>
@@ -874,7 +869,7 @@
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Season Simulator</h2>
                 <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Plays out every game left on the real schedule, thousands of times</p>
                 <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:end;">
-                    <div class="form-group"><label class="form-label">Sport</label>
+                    <div class="form-group" hidden><label class="form-label">Sport</label>
                         <select class="form-select" id="simSport" onchange="renderSeasonSim()">
                             <option value="nba">NBA</option><option value="nfl">NFL</option><option value="mlb">MLB</option>
                         </select>
@@ -894,7 +889,7 @@
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Injury Impact Dashboard</h2>
                 <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Track injuries across leagues and analyze fantasy/team impact</p>
                 <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:end;">
-                    <div class="form-group"><label class="form-label">Sport</label>
+                    <div class="form-group" hidden><label class="form-label">Sport</label>
                         <select class="form-select" id="injurySport" onchange="renderInjuryDash()">
                             <option value="nba">NBA</option><option value="nfl">NFL</option><option value="mlb">MLB</option>
                         </select>
@@ -914,7 +909,7 @@
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Career Arc Visualization</h2>
                 <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Visualize player career trajectories, peaks, and projected decline</p>
                 <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:end;">
-                    <div class="form-group"><label class="form-label">Sport</label>
+                    <div class="form-group" hidden><label class="form-label">Sport</label>
                         <select class="form-select" id="careerSport" onchange="updateCareerPlayers()">
                             <option value="nba">NBA</option><option value="nfl">NFL</option><option value="mlb">MLB</option>
                         </select>
@@ -932,7 +927,7 @@
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Custom Fantasy Scoring Builder</h2>
                 <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Create custom scoring rules and re-rank players instantly</p>
                 <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:end;">
-                    <div class="form-group"><label class="form-label">Sport</label>
+                    <div class="form-group" hidden><label class="form-label">Sport</label>
                         <select class="form-select" id="fscSport" onchange="initFantasyScoring()">
                             <option value="nba">NBA</option><option value="nfl">NFL</option><option value="mlb">MLB</option>
                         </select>
@@ -960,7 +955,7 @@
                 <!-- LIVE MODE -->
                 <div id="wpLiveMode">
                     <div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:end;">
-                        <div class="form-group"><label class="form-label">Sport</label>
+                        <div class="form-group" hidden><label class="form-label">Sport</label>
                             <select class="form-select" id="wpLiveSport" onchange="loadWpGames()">
                                 <option value="nba">NBA</option><option value="nfl">NFL</option><option value="mlb">MLB</option><option value="ncaa">NCAA</option>
                             </select>
@@ -975,7 +970,7 @@
                 <!-- SIMULATE MODE -->
                 <div id="wpSimMode" style="display:none;">
                     <div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:end;">
-                        <div class="form-group"><label class="form-label">Sport</label>
+                        <div class="form-group" hidden><label class="form-label">Sport</label>
                             <select class="form-select" id="wpSport" onchange="initWinProb()">
                                 <option value="nba">NBA</option><option value="nfl">NFL</option><option value="mlb">MLB</option>
                             </select>
@@ -997,7 +992,7 @@
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Matchup Heatmaps</h2>
                 <p style="color:var(--text-muted);margin-bottom:8px;font-size:0.9rem;">Team-vs-team positional and statistical breakdowns with color-coded advantage maps</p>
                 <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;align-items:end;">
-                    <div class="form-group"><label class="form-label">Sport</label>
+                    <div class="form-group" hidden><label class="form-label">Sport</label>
                         <select class="form-select" id="hmSport" onchange="initHeatmapTeams()">
                             <option value="nba">NBA</option><option value="nfl">NFL</option><option value="mlb">MLB</option><option value="ncaa">NCAA</option>
                         </select>
@@ -1034,7 +1029,7 @@
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Scouting Reports</h2>
                 <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">A written summary of each player, built from their stats</p>
                 <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:end;">
-                    <div class="form-group"><label class="form-label">Sport</label>
+                    <div class="form-group" hidden><label class="form-label">Sport</label>
                         <select class="form-select" id="scoutSport" onchange="updateScoutPlayers()">
                             <option value="nba">NBA</option><option value="nfl">NFL</option><option value="mlb">MLB</option><option value="ncaa">NCAA</option>
                         </select>
@@ -1052,7 +1047,7 @@
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">Prop Bet Analyzer</h2>
                 <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">Check a line against a player’s real games</p>
                 <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:end;">
-                    <div class="form-group"><label class="form-label">Sport</label>
+                    <div class="form-group" hidden><label class="form-label">Sport</label>
                         <select class="form-select" id="propSport" onchange="updatePropPlayers()">
                             <option value="nba">NBA</option><option value="nfl">NFL</option><option value="mlb">MLB</option>
                         </select>
@@ -1076,7 +1071,7 @@
                 <h2 style="font-size:1.6rem;font-weight:900;letter-spacing:-0.5px;margin-bottom:6px;">League Power Rankings</h2>
                 <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">How many points better than average each team is</p>
                 <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;align-items:end;">
-                    <div class="form-group"><label class="form-label">Sport</label>
+                    <div class="form-group" hidden><label class="form-label">Sport</label>
                         <select class="form-select" id="prSport" onchange="renderPowerRankings()">
                             <option value="nba">NBA</option><option value="nfl">NFL</option><option value="mlb">MLB</option>
                         </select>
@@ -1098,6 +1093,7 @@
     <script src="forecast.js"></script>
     <script src="past-stars.js"></script>
     <script src="ask.js"></script>
+    <script src="my-team.js"></script>
     <script>
 /* ============================================================
    APP STATE
@@ -1188,29 +1184,28 @@ const RESEARCH_PAPERS = [
 /* ============================================================
    NAVIGATION
    ============================================================ */
-// ============ MY TEAM (Texas is ESPN team 251 in every college sport) ============
-const MY_TEAM = { id: '251', sports: [
-    { key: 'cfb', label: 'Football', sport: 'football', league: 'college-football' },
-    { key: 'cbb', label: 'Men’s basketball', sport: 'basketball', league: 'mens-college-basketball' },
-] };
-const myTeamEsc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function myTeamCard(m, data, now) {
-    if (!data) return `<div class="card"><h3>${m.label}</h3><p style="color:var(--text-secondary);margin-top:8px;">Couldn’t reach ESPN. Try again in a minute.</p></div>`;
-    const when = g => new Date(g.date).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(g.tbd ? {} : { hour: 'numeric', minute: '2-digit' }) }) + (g.tbd ? ', time to be announced' : '') + (g.tv ? ` on ${myTeamEsc(g.tv)}` : '');
-    const day = g => new Date(g.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    const games = (data.games || []).filter(g => g.date).sort((a, b) => new Date(a.date) - new Date(b.date));
-    const done = games.filter(g => g.done && g.us != null), next = games.find(g => !g.done && new Date(g.date) > now - 144e5);
-    const vs = g => `${g.home || g.neutral ? 'vs.' : 'at'} ${myTeamEsc(g.oppName || g.opp)}`;
-    return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;"><h3>${m.label}</h3>${data.record ? `<strong>${myTeamEsc(data.record)}</strong>` : ''}</div>
-        <p style="margin:14px 0 2px;color:var(--text-secondary);">Next game</p><p style="font-size:1.15rem;font-weight:700;">${next ? `${vs(next)}<br><span style="font-size:.95rem;font-weight:500;">${when(next)}</span>` : 'Nothing scheduled yet'}</p>
-        <p style="margin:16px 0 4px;color:var(--text-secondary);">Last results</p>${done.slice(-5).reverse().map(g => `<div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--border);"><span>${vs(g)} <span style="color:var(--text-secondary);">${day(g)}</span></span><strong>${g.us > g.them ? 'W' : g.us < g.them ? 'L' : 'T'} ${g.us}–${g.them}</strong></div>`).join('') || '<p>No results yet.</p>'}</div>`;
-}
-async function renderMyTeam() {
-    const box = document.getElementById('myTeamBody');
-    if (!box) return;
-    if (!box.children.length) box.innerHTML = '<div class="empty-state"><div class="subtitle">Loading from ESPN…</div></div>';
-    const got = await Promise.all(MY_TEAM.sports.map(m => fetch(`/api/espn?sport=${m.sport}&league=${m.league}&endpoint=team-schedule&team=${MY_TEAM.id}`).then(r => r.ok ? r.json() : null).catch(() => null)));
-    box.innerHTML = `<div class="card-grid card-grid-2">${MY_TEAM.sports.map((m, i) => myTeamCard(m, got[i], Date.now())).join('')}</div>`;
+/* The league buttons at the top are the only league control. Pages that have their own league field follow it:
+   on a switch the page goes back to its starting markup, so nothing from the last league stays on screen. */
+const LEAGUE_FIELDS = '#draftSport,#espnLeagueSport,#labSport,#depthSport,#profileSportFilter,#h2hSport,#simSport,#injurySport,#careerSport,#fscSport,#wpLiveSport,#hmSport,#scoutSport,#propSport,#prSport';
+const LEAGUE_ONLY = { 'draft-trade': ['nfl'] };
+const VIEW_START = {};
+function syncLeague(viewId) {
+    const sport = State.currentSport, view = document.getElementById('view-' + viewId);
+    if (!view) return true;
+    let field = view.querySelector(LEAGUE_FIELDS);
+    if (!field && !LEAGUE_ONLY[viewId]) return true;
+    if (field) {
+        if (!(viewId in VIEW_START)) VIEW_START[viewId] = view.innerHTML;
+        else if (view.dataset.league !== sport) { view.innerHTML = VIEW_START[viewId]; if (viewId === 'win-probability') wpCurrentMode = 'live'; field = view.querySelector(LEAGUE_FIELDS); }
+    }
+    view.dataset.league = sport;
+    view.querySelector('.league-off')?.remove();
+    const leagues = LEAGUE_ONLY[viewId] || [...field.options].map(o => o.value), ok = leagues.includes(sport);
+    view.classList.toggle('no-league', !ok);
+    if (ok) { if (field) field.value = sport; const w = document.getElementById('wpSport'); if (viewId === 'win-probability' && w) { if (sport === 'ncaa') view.querySelector('[data-mode="simulate"]').hidden = true; else w.value = sport; } return true; }
+    const name = view.querySelector('h2')?.textContent || 'This page';
+    view.insertAdjacentHTML('beforeend', `<div class="card league-off"><p><b>${name}</b> doesn’t cover ${sport === 'ncaa' ? 'college' : 'the ' + sport.toUpperCase()}. Pick a league it does cover:</p><div>${leagues.map(l => `<button class="btn btn-secondary" onclick="setSport('${l}')">${l.toUpperCase()}</button>`).join('')}</div></div>`);
+    return false;
 }
 
 function showView(viewId) {
@@ -1239,6 +1234,7 @@ function toggleMobileNav() {
 
 function setSport(sport) {
     State.currentSport = sport;
+    liveSportFilter = 'current';
     document.querySelectorAll('.sport-pill').forEach(p => {
         p.classList.toggle('active', p.dataset.sport === sport);
     });
@@ -1259,6 +1255,7 @@ function setSeasonOption() {
    ============================================================ */
 function initView(viewId) {
     const sport = State.currentSport;
+    if (!syncLeague(viewId)) return;
     switch (viewId) {
         case 'dashboard': renderDashboard(); break;
         case 'ask': renderAskView(); break;
@@ -2722,7 +2719,7 @@ function renderFantasyOptimizer() {
    RESEARCH
    ============================================================ */
 function renderResearch() {
-    document.getElementById('researchCards').innerHTML = RESEARCH_PAPERS.map(r => `
+    document.getElementById('researchCards').innerHTML = RESEARCH_PAPERS.filter(r => r.sport === 'Multi' || r.sport.toLowerCase() === State.currentSport).map(r => `
         <div class="card" style="cursor:pointer;transition:transform .15s,box-shadow .15s;" onclick="window.open('${r.url}','_blank')" onmouseenter="this.style.transform='translateY(-2px)';this.style.boxShadow='0 6px 20px rgba(0,0,0,.3)'" onmouseleave="this.style.transform='';this.style.boxShadow=''">
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
                 <span class="badge" style="background:rgba(99,102,241,0.15);color:var(--accent);">${r.field}</span>
@@ -3334,10 +3331,9 @@ async function fetchESPNScoreboard(sport, dates) {
 
 function ymd(d) { return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; }
 
-let liveSportFilter = 'all';
+let liveSportFilter = 'current', LIVE_TOKEN = 0;
 function setLiveSport(filter) {
     liveSportFilter = filter;
-    document.querySelectorAll('.live-sport-tab').forEach(t => t.classList.toggle('active', t.dataset.sport === filter));
     renderLiveScores();
 }
 
@@ -3384,17 +3380,18 @@ function buildGameCardHtml(g) {
 async function renderLiveScores() {
     const container = document.getElementById('liveScoresContainer');
     if (!container) return;
+    const token = ++LIVE_TOKEN;
+    document.querySelectorAll('.live-sport-tab').forEach(t => { t.classList.toggle('active', t.dataset.sport === liveSportFilter); if (t.dataset.sport === 'current') t.textContent = State.currentSport.toUpperCase(); });
 
     container.innerHTML = '<div class="empty-state"><div class="icon">⏳</div><div class="title">Loading Scores...</div><div class="subtitle">Fetching live data from ESPN</div></div>';
 
-    const sportsToFetch = liveSportFilter === 'all' ? ['nba', 'nfl', 'mlb', 'ncaa']
-        : liveSportFilter === 'current' ? [State.currentSport]
-        : [liveSportFilter];
+    const sportsToFetch = liveSportFilter === 'all' ? ['nba', 'nfl', 'mlb', 'ncaa'] : [State.currentSport];
 
     const sportLabels = { nba: 'NBA', nfl: 'NFL', mlb: 'MLB', ncaa: 'NCAA' };
     const allGames = [];
 
     const results = await Promise.allSettled(sportsToFetch.map(s => fetchESPNScoreboard(s)));
+    if (token !== LIVE_TOKEN) return; // the league changed while this was loading
     results.forEach((r, i) => {
         const sport = sportsToFetch[i];
         const games = r.status === 'fulfilled' ? r.value : [];
@@ -3455,6 +3452,7 @@ async function renderStandings() {
         const res = await fetch(`/api/espn?sport=${m.sport}&league=${m.league}&endpoint=standings`);
         if (!res.ok) throw new Error(`ESPN returned ${res.status}`);
         const data = await res.json();
+        if (State.currentSport !== sport) return; // the league changed while this was loading
         // ESPN v2 standings: data.children[] = conferences, each has .standings.entries[]
         const groups = (data.children || []);
         if (!groups.length) throw new Error('No standings data returned');
@@ -3852,6 +3850,7 @@ async function renderBettingModels() {
 
     // Try live odds
     const liveOdds = await fetchLiveOdds(sport);
+    if (State.currentSport !== sport) return;
     let gamesData = [];
 
     if (liveOdds.length) {
@@ -4389,7 +4388,7 @@ function showPlayerProfile(id) {
     if (!player) return;
     State.currentSport = sport;
     document.querySelectorAll('.sport-pill').forEach(p => p.classList.toggle('active', p.dataset.sport === sport));
-    document.getElementById('profileSportFilter').value = sport;
+    refreshScoreTicker();
     showView('player-profile'); // rebuilds the player list, so select the player after it
     document.getElementById('profilePlayerSelect').value = id;
     renderPlayerProfile();
@@ -6400,18 +6399,8 @@ async function renderNewsFeed() {
     container.innerHTML = '<div class="empty-state"><div class="icon">⏳</div><div class="title">Loading News...</div><div class="subtitle">Fetching headlines from ESPN</div></div>';
 
     const sport = State.currentSport;
-    let articles = await fetchESPNNews(sport);
-
-    // If ESPN news endpoint returns nothing, try all sports
-    if (!articles.length) {
-        for (const s of ['nba', 'nfl', 'mlb']) {
-            if (s !== sport) {
-                const more = await fetchESPNNews(s);
-                articles = articles.concat(more);
-                if (articles.length >= 10) break;
-            }
-        }
-    }
+    const articles = await fetchESPNNews(sport);
+    if (State.currentSport !== sport) return; // the league changed while this was loading
 
     if (!articles.length) {
         container.innerHTML = '<div class="empty-state"><div class="icon">📰</div><div class="title">No News Available</div><div class="subtitle">Could not fetch headlines. Try refreshing.</div></div>';

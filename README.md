@@ -27,6 +27,7 @@ Plain HTML/CSS/JS (no build step) plus three Vercel serverless functions.
 | `live-data.js` | Teams, stats, rankings, injuries and trends, live from ESPN |
 | `players.js` | Player names and app ids only (no stats or teams) |
 | `ask.js`, `past-stars.js` | Ask StatVault: question parser and answers; names and ESPN ids of retired players (no stats) |
+| `my-team.js` | My Team: one team per league (Rockets, Texans, Astros and Texas by default) |
 | `forecast.js` | Projections (ESPN), season simulator, playoff odds, power rankings, props, DraftKings lineups, PER |
 | `api/espn.js` | Proxies ESPN's public site API for scores, standings and stats |
 | `api/odds.js` | The Odds API proxy (needs `ODDS_API_KEY`) |

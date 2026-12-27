@@ -15,8 +15,9 @@ const CORS_HEADERS = {
 function callClaude(prompt, apiKey) {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify({
-      model: 'claude-haiku-4-5-20251001',
-      max_tokens: 1024,
+      model: 'claude-haiku-5-5',
+      max_tokens: 1500,
+      thinking: { type: 'disabled' },
       messages: [{ role: 'user', content: prompt }],
     });
 
@@ -40,7 +41,7 @@ function callClaude(prompt, apiKey) {
         }
         try {
           const parsed = JSON.parse(data);
-          const text = parsed.content?.[0]?.text || '';
+          const text = (parsed.content || []).find((part) => part.type === 'text')?.text || '';
           resolve(text);
         } catch (e) {
           reject(new Error('Failed to parse Anthropic response'));
